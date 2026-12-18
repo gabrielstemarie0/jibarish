@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jibarish</title>
+<meta name="description" content="Three gibberish cards a day. Read them out loud, guess the word, and be quick: every second costs a point.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23111'/%3E%3Ctext x='50' y='68' font-size='52' font-family='sans-serif' font-weight='800' text-anchor='middle' fill='%23fff'%3Eg?%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header><h1>Jibarish</h1></header>
+
+<main>
+  <section id="start" class="center">
+    <p class="how">Three cards. Each one is a word spelled like it sounds.<br>Say it out loud, then type what you hear.</p>
+    <p class="how fine">Each card starts at 100 points and loses 1 every second.</p>
+    <button id="play" type="button" class="play">Play</button>
+  </section>
+
+  <section id="play-view" class="center" hidden>
+    <div class="top">
+      <span id="round" class="level"></span>
+      <span id="dots" class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    </div>
+    <div id="pts" class="pts" aria-label="Points left on this card">100</div>
+    <div id="gib" class="gib"></div>
+    <form id="answer-form" autocomplete="off">
+      <label for="answer" class="sr">Your guess</label>
+      <input id="answer" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="What is it?">
+      <button type="submit" class="go" aria-label="Submit">→</button>
+    </form>
+    <div class="row">
+      <button id="hear" type="button" class="ghost" hidden>Hear it</button>
+      <button id="skip" type="button" class="ghost">Skip (0 pts)</button>
+    </div>
+    <p id="reveal" class="reveal" role="status" aria-live="polite"></p>
+  </section>
+
+  <section id="end" hidden>
+    <div class="final"><span id="total">0</span><small>/300</small></div>
+    <p id="beat" class="beat" hidden>You beat <b id="pct">0</b>% of players</p>
+    <ol id="cards" class="cards"></ol>
+    <h2 class="lbh" id="lbh" hidden>Today's top scores</h2>
+    <ol id="lb" class="lb"></ol>
+    <form id="name-form" class="name-form" autocomplete="off" hidden>
+      <label for="name" class="sr">Leaderboard name</label>
+      <input id="name" maxlength="16" type="text" placeholder="Your name">
+      <button type="submit">Save</button>
+    </form>
+    <div class="foot">
+      <button id="share" type="button">Share</button>
+      <span class="next">Next puzzle in <span id="countdown"></span></span>
+    </div>
+  </section>
+</main>
+
+<script src="data.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
