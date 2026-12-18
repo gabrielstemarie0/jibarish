@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jibarish: play with a friend</title>
+<meta name="description" content="Team up with a friend. One reads the gibberish out loud, the other types the word.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23111'/%3E%3Ctext x='50' y='68' font-size='52' font-family='sans-serif' font-weight='800' text-anchor='middle' fill='%23fff'%3Ej?%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header><a class="back" href="../">← Menu</a><h1>Jibarish <small>friends</small></h1></header>
+
+<main>
+  <section id="entry" class="center">
+    <p class="how">Two players, six cards. You take turns: one reads the card out loud, the other types what they hear. Use a call or sit side by side.</p>
+    <div class="field"><label for="name" class="level">Your name</label><input id="name" class="txt" maxlength="16" type="text" autocomplete="off" placeholder="Your name"></div>
+    <button id="create" type="button" class="play">Create a room</button>
+    <p class="how fine">or join a friend</p>
+    <form id="join-form" class="inline" autocomplete="off">
+      <label for="code" class="sr">Room code</label>
+      <input id="code" class="txt codein" maxlength="4" type="text" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="CODE">
+      <button type="submit" class="solid">Join</button>
+    </form>
+    <p id="entry-err" class="err" role="alert"></p>
+  </section>
+
+  <section id="lobby" class="center" hidden>
+    <p class="level">Room code</p>
+    <div id="room-code" class="code"></div>
+    <button id="copy" type="button" class="ghost">Copy invite link</button>
+    <ul id="players" class="players"></ul>
+    <p id="lobby-msg" class="how fine"></p>
+    <button id="start" type="button" class="play" hidden>Start</button>
+  </section>
+
+  <section id="game" class="center" hidden>
+    <div class="top"><span id="round" class="level"></span><span id="dots" class="dots" aria-hidden="true"></span></div>
+    <p id="role" class="role"></p>
+    <div id="pts" class="pts">100</div>
+    <div id="gib" class="gib"></div>
+    <form id="answer-form" autocomplete="off" hidden>
+      <label for="answer" class="sr">Your guess</label>
+      <input id="answer" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="What did they say?">
+      <button type="submit" class="go" aria-label="Submit">→</button>
+    </form>
+    <button id="skip" type="button" class="ghost">Skip (0 pts)</button>
+    <p id="reveal" class="reveal" role="status" aria-live="polite"></p>
+  </section>
+
+  <section id="end" hidden>
+    <div class="final"><span id="total">0</span><small>/600</small></div>
+    <p class="how fine">Team score</p>
+    <ol id="cards" class="cards"></ol>
+    <div class="foot"><button id="share" type="button">Share</button><a class="again" href="./">Play again</a></div>
+  </section>
+</main>
+
+<script src="/data.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

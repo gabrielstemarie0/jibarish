@@ -10,3 +10,11 @@ CREATE TABLE IF NOT EXISTS jibarish_scores (
   PRIMARY KEY (day, pid)
 );
 CREATE INDEX IF NOT EXISTS jibarish_scores_day_pts ON jibarish_scores (day, pts DESC, ms);
+
+-- Multiplayer rooms (functions/api/room.js). Each room is one JSON blob, updated with an optimistic version check.
+CREATE TABLE IF NOT EXISTS rooms (
+  code TEXT PRIMARY KEY,   -- 4-letter room code
+  state TEXT NOT NULL,     -- JSON
+  version INTEGER NOT NULL DEFAULT 0,
+  updated INTEGER NOT NULL
+);

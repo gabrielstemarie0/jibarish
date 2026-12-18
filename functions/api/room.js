@@ -1,0 +1,112 @@
+// Jibarish multiplayer rooms. Needs the same D1 database bound as DB (schema: schema.sql, table "rooms").
+// Two players per room. Six turns, alternating: the clue-giver reads the gibberish out loud, the other player types the word.
+// Points are the same 100-minus-1-per-second as the daily game, measured on the server clock, and shared by both players.
+// GET  /api/room?code=ABCD&pid=...                  current room state (polled about once a second)
+// POST /api/room {action:"create",pid,name,n}       n = number of words in data.js
+//                {action:"join",code,pid,name}
+//                {action:"start",code,pid}          host only, needs 2 players
+//                {action:"solve",code,pid,turn}     the guesser got it
+//                {action:"skip",code,pid,turn}      either player gives up on the card (0 points)
+const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const TURNS = 6, GAP = 3500, LIMIT = 120000, ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const pidOk = (p) => typeof p === "string" && /^[0-9a-zA-Z-]{8,64}$/.test(p);
+const cleanName = (s) => String(s ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 16) || "Player";
+const codeOk = (c) => typeof c === "string" && /^[A-Z]{4}$/.test(c);
+const err = (error, status = 400) => ({ err: { error, status } });
+
+function advance(s, now, result) {
+  s.results.push(result); s.turn++;
+  if (s.turn >= TURNS) s.status = "done"; else s.startsAt = now + GAP;
+}
+function tick(s, now) { // a card nobody solved in two minutes counts as skipped
+  if (s.status === "playing" && now >= s.startsAt + LIMIT) advance(s, now, { card: s.cards[s.turn], pts: 0, ms: LIMIT, skipped: true });
+}
+function view(s, pid, now) {
+  const you = s.players.findIndex((p) => p.pid === pid);
+  const out = { code: s.code, status: s.status, now, you, players: s.players.map((p) => ({ name: p.name })), turns: TURNS, turn: s.turn, results: s.results };
+  if (s.status === "playing") {
+    out.startsAt = s.startsAt; out.giver = s.turn % 2;
+    if (you >= 0) out.card = s.cards[s.turn]; // trust-based: the guesser's browser checks the answer against data.js
+  }
+  return out;
+}
+function pickCards(n) {
+  const idx = Array.from({ length: n }, (_, i) => i), buf = new Uint32Array(TURNS);
+  crypto.getRandomValues(buf);
+  for (let i = 0; i < TURNS; i++) { const j = i + (buf[i] % (n - i)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+  return idx.slice(0, TURNS);
+}
+// read-modify-write with an optimistic version check, so two players acting at once can't clobber each other
+async function mutate(db, code, fn) {
+  for (let i = 0; i < 5; i++) {
+    const row = await db.prepare("SELECT state, version FROM rooms WHERE code = ?").bind(code).first();
+    if (!row) return err("no such room", 404);
+    const s = JSON.parse(row.state), before = JSON.stringify(s), now = Date.now();
+    tick(s, now);
+    const e = fn(s, now);
+    if (e) return e;
+    if (JSON.stringify(s) === before) return { state: s, now };
+    const r = await db.prepare("UPDATE rooms SET state = ?, version = version + 1, updated = ? WHERE code = ? AND version = ?").bind(JSON.stringify(s), now, code, row.version).run();
+    if (r.meta.changes) return { state: s, now };
+  }
+  return err("busy, try again", 409);
+}
+
+export async function onRequest({ request, env }) {
+  if (!env.DB) return json({ error: "multiplayer not configured" }, 503);
+  const db = env.DB, url = new URL(request.url);
+
+  if (request.method === "GET") {
+    const code = (url.searchParams.get("code") || "").toUpperCase(), pid = url.searchParams.get("pid");
+    if (!codeOk(code)) return json({ error: "bad code" }, 400);
+    const r = await mutate(db, code, () => null);
+    return r.err ? json({ error: r.err.error }, r.err.status) : json(view(r.state, pidOk(pid) ? pid : null, r.now));
+  }
+  if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
+
+  let b; try { b = await request.json(); } catch { return json({ error: "bad json" }, 400); }
+  if (!pidOk(b.pid)) return json({ error: "bad pid" }, 400);
+  const pid = b.pid, name = cleanName(b.name);
+
+  if (b.action === "create") {
+    const n = b.n;
+    if (!Number.isInteger(n) || n < TURNS || n > 5000) return json({ error: "bad word count" }, 400);
+    await db.prepare("DELETE FROM rooms WHERE updated < ?").bind(Date.now() - 6 * 36e5).run();
+    for (let i = 0; i < 8; i++) {
+      const code = Array.from(crypto.getRandomValues(new Uint8Array(4)), (x) => ALPHA[x % ALPHA.length]).join("");
+      const s = { code, status: "lobby", players: [{ pid, name }], cards: pickCards(n), turn: 0, startsAt: 0, results: [] };
+      try { await db.prepare("INSERT INTO rooms (code, state, version, updated) VALUES (?, ?, 0, ?)").bind(code, JSON.stringify(s), Date.now()).run(); }
+      catch { continue; } // code already taken, try another
+      return json(view(s, pid, Date.now()));
+    }
+    return json({ error: "could not make a room, try again" }, 503);
+  }
+
+  const code = String(b.code || "").toUpperCase();
+  if (!codeOk(code)) return json({ error: "bad code" }, 400);
+  const r = await mutate(db, code, (s, now) => {
+    const me = s.players.findIndex((p) => p.pid === pid);
+    switch (b.action) {
+      case "join":
+        if (me >= 0) { s.players[me].name = name; return null; }       // rejoining after a refresh
+        if (s.status !== "lobby" || s.players.length >= 2) return err("that room is full", 409);
+        s.players.push({ pid, name }); return null;
+      case "start":
+        if (me !== 0) return err("only the host can start", 403);
+        if (s.players.length < 2) return err("waiting for a friend", 409);
+        if (s.status === "lobby") { s.status = "playing"; s.turn = 0; s.startsAt = now + GAP; }
+        return null;
+      case "solve": case "skip": {
+        if (me < 0) return err("not in this room", 403);
+        if (s.status !== "playing" || b.turn !== s.turn) return null;   // stale click: the turn already moved on
+        if (now < s.startsAt) return null;
+        if (b.action === "solve" && me === s.turn % 2) return err("you can't answer your own card", 403);
+        const ms = now - s.startsAt, solved = b.action === "solve";
+        advance(s, now, { card: s.cards[s.turn], pts: solved ? Math.max(0, 100 - Math.floor(ms / 1000)) : 0, ms, skipped: !solved });
+        return null;
+      }
+      default: return err("unknown action");
+    }
+  });
+  return r.err ? json({ error: r.err.error }, r.err.status) : json(view(r.state, pid, r.now));
+}

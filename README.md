@@ -1,16 +1,25 @@
 # Jibarish
 
-Daily "Incohearent"-style word game. Three cards a day, each a word spelled as gibberish ("Eye Scream" = ice cream).
-Read it out loud, type the word. Each card is worth 100 points and loses 1 point per second, so the max is 300.
+"Incohearent"-style word game: words spelled the way they sound ("Eye Scream" = ice cream). Each card starts at 100 points and loses 1 point per second.
 
-Static site (plain HTML/CSS/JS, no build step) plus one Cloudflare Pages Function for the leaderboard.
+Static site (plain HTML/CSS/JS, no build step) plus Cloudflare Pages Functions.
 
-- **Daily cards** are picked from `data.js` by UTC date, so no backend is needed to play. Add more `[answer, gibberish]` pairs any time (`"a|b"` accepts two spellings).
-- **Leaderboard** (`functions/api/jibarish.js`) needs a Cloudflare D1 database bound to the Pages project as `DB`:
-  create it, run `schema.sql` against it, then add the binding under Settings > Functions > D1 bindings.
-  Without it the game still works, just with no leaderboard.
+| Page | What it is |
+| --- | --- |
+| `/` | Menu |
+| `/daily/` | 3 cards a day, same for everyone (picked by UTC date), score out of 300, global leaderboard |
+| `/room/` | Two players. Make a room, share the 4-letter code or invite link. 6 cards, alternating: one reads the gibberish out loud, the other types the word. Team score out of 600 |
 
-## Cloudflare Pages settings
-- Framework preset: None
-- Build command: (leave empty)
-- Build output directory: `/`
+Add words in `data.js` as `[answer, gibberish]` (`"a|b"` accepts two spellings). Both modes use the same list.
+
+## Setup (Cloudflare Pages)
+- Framework preset: None, build command: empty, build output directory: `/`
+- Daily leaderboard and multiplayer both need one D1 database bound to the project as `DB`:
+  create it, run `schema.sql` against it (`wrangler d1 execute <db-name> --remote --file=schema.sql`),
+  then add the binding under Settings > Functions > D1 bindings.
+- Without it the daily game still plays (no leaderboard) but multiplayer rooms can't be created.
+
+## How multiplayer works
+`functions/api/room.js` keeps each room as one JSON row in D1; browsers poll it about once a second.
+The server clock decides the points, so both players always see the same score.
+The guesser's browser checks the typed word against `data.js` (friendly, trust-based: fine for two friends, not for ranked play).
