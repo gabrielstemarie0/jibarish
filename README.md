@@ -14,6 +14,7 @@ Add words in `data.js` as `[answer, gibberish]` (`"a|b"` accepts two spellings).
 
 ## Setup (Cloudflare Pages)
 - Framework preset: None, build command: empty, build output directory: `/`
+- (Already created for this project: D1 database `jibarish`, id `51970011-bc75-4008-84e9-0da2b28f7154`, with the schema applied.)
 - Daily leaderboard and multiplayer both need one D1 database bound to the project as `DB`:
   create it, run `schema.sql` against it (`wrangler d1 execute <db-name> --remote --file=schema.sql`),
   then add the binding under Settings > Functions > D1 bindings.
