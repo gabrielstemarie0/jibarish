@@ -8,7 +8,7 @@
 //                {action:"solve",code,pid,turn}     the guesser got it
 //                {action:"skip",code,pid,turn}      either player gives up on the card (0 points)
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-const TURNS = 6, GAP = 3500, LIMIT = 120000, ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const LEVELS = ["easy", "medium", "hard"], TURNS = 6, GAP = 3500, LIMIT = 120000, ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const pidOk = (p) => typeof p === "string" && /^[0-9a-zA-Z-]{8,64}$/.test(p);
 const cleanName = (s) => String(s ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 16) || "Player";
 const codeOk = (c) => typeof c === "string" && /^[A-Z]{4}$/.test(c);
@@ -23,7 +23,7 @@ function tick(s, now) { // a card nobody solved in two minutes counts as skipped
 }
 function view(s, pid, now) {
   const you = s.players.findIndex((p) => p.pid === pid);
-  const out = { code: s.code, status: s.status, now, you, players: s.players.map((p) => ({ name: p.name })), turns: TURNS, turn: s.turn, results: s.results };
+  const out = { code: s.code, status: s.status, now, you, level: s.level, players: s.players.map((p) => ({ name: p.name })), turns: TURNS, turn: s.turn, results: s.results };
   if (s.status === "playing") {
     out.startsAt = s.startsAt; out.giver = s.turn % 2;
     if (you >= 0) out.card = s.cards[s.turn]; // trust-based: the guesser's browser checks the answer against data.js
@@ -69,12 +69,12 @@ export async function onRequest({ request, env }) {
   const pid = b.pid, name = cleanName(b.name);
 
   if (b.action === "create") {
-    const n = b.n;
+    const n = b.n, level = LEVELS.includes(b.level) ? b.level : "easy";
     if (!Number.isInteger(n) || n < TURNS || n > 5000) return json({ error: "bad word count" }, 400);
     await db.prepare("DELETE FROM rooms WHERE updated < ?").bind(Date.now() - 6 * 36e5).run();
     for (let i = 0; i < 8; i++) {
       const code = Array.from(crypto.getRandomValues(new Uint8Array(4)), (x) => ALPHA[x % ALPHA.length]).join("");
-      const s = { code, status: "lobby", players: [{ pid, name }], cards: pickCards(n), turn: 0, startsAt: 0, results: [] };
+      const s = { code, status: "lobby", level, players: [{ pid, name }], cards: pickCards(n), turn: 0, startsAt: 0, results: [] };
       try { await db.prepare("INSERT INTO rooms (code, state, version, updated) VALUES (?, ?, 0, ?)").bind(code, JSON.stringify(s), Date.now()).run(); }
       catch { continue; } // code already taken, try another
       return json(view(s, pid, Date.now()));
