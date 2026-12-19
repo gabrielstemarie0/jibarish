@@ -18,7 +18,7 @@ Every game ramps up, with no level to pick.
 Points are the same on every card (100, minus 1 per second).
 
 - **Easy:** syllable by syllable ("Hell Ick Op Ter" = helicopter)
-- **Medium:** decoy words, where every chunk is a real word that means something else ("Walk A Mowley" = guacamole)
+- **Medium:** wrong breaks. The word breaks fall in the wrong places, like "Eye Scream" ("Wok Am Ohl Ee" = guacamole). Say it fast and the word comes back.
 - **Hard:** scrambled. The sounds are jumbled into a different order for every word (no rule like "reverse it" to learn), so "Lee Poh Un Nuh" has to be rearranged into "Nuh Poh Lee Un" = napoleon. In a room the reader reads it out as written and the guesser unjumbles it in their head. Hard words always have at least 4 chunks.
 
 Every answer is one short thing (a food, object, place, person or animal) of one or two words.
