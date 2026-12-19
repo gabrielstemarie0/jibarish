@@ -19,11 +19,11 @@ Points are the same on every card (100, minus 1 per second).
 
 - **Easy:** syllable by syllable ("Hell Ick Op Ter" = helicopter)
 - **Medium:** decoy words, where every chunk is a real word that means something else ("Walk A Mowley" = guacamole)
-- **Hard:** backwards. The chunks are shown in reverse order, so "Un Lee Poh Nuh" has to be flipped to "Nuh Poh Lee Un" = napoleon. In a room the reader reads it out as written and the guesser flips it in their head.
+- **Hard:** scrambled. The sounds are jumbled into a different order for every word (no rule like "reverse it" to learn), so "Lee Poh Un Nuh" has to be rearranged into "Nuh Poh Lee Un" = napoleon. In a room the reader reads it out as written and the guesser unjumbles it in their head. Hard words always have at least 4 chunks.
 
 Every answer is one short thing (a food, object, place, person or animal) of one or two words.
 
-Add words in `data.js` under `LEVELS` as `[answer, gibberish]` (`"a|b"` accepts two spellings). For Hard, write the gibberish the normal way; the game flips it. The daily uses one word per level per day.
+Add words in `data.js` under `LEVELS` as `[answer, gibberish]` (`"a|b"` accepts two spellings). For Hard, write the chunks already jumbled (at least 4 chunks, never just reversed or rotated). The daily uses one word per level per day.
 
 ## Setup (Cloudflare Pages)
 - Framework preset: None, build command: empty, build output directory: `/`
