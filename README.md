@@ -2,7 +2,7 @@
 
 "Incohearent"-style word game: words spelled the way they sound ("Eye Scream" = ice cream). Each card starts at 100 points and loses 1 point per second.
 
-Static site (plain HTML/CSS/JS, no build step) plus Cloudflare Pages Functions.
+Static site (plain HTML/CSS/JS, no build step) plus Cloudflare Pages Functions. Look: neo-brutalist (yellow, thick black outlines, hard shadows, Space Grotesk), all in `styles.css`.
 
 | Page | What it is |
 | --- | --- |
