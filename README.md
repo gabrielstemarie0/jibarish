@@ -23,7 +23,7 @@ Points are the same on every card (100, minus 1 per second).
 
 Every answer is one short thing (a food, object, place, person or animal) of one or two words.
 
-Add words in `data.js` under `LEVELS` as `[answer, gibberish]` (`"a|b"` accepts two spellings). For Hard, write the chunks already jumbled (at least 4 chunks, never just reversed or rotated). The daily uses one word per level per day.
+Add words in `data.js` under `LEVELS` as `[answer, gibberish]` (`"a|b"` accepts two spellings). For Hard, write the chunks already jumbled (at least 4 chunks, never just reversed or rotated). The daily uses one word per level per day. Each level has well over 100 words (118 easy, 129 medium, 112 hard), so the daily takes months to repeat.
 
 ## Setup (Cloudflare Pages)
 - Framework preset: None, build command: empty, build output directory: `/`
