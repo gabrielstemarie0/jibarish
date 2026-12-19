@@ -84,12 +84,8 @@ a.play{display:inline-block;text-decoration:none;text-align:center}
 .again{display:inline-flex;align-items:center;min-height:44px;padding:10px 18px;border-radius:999px;background:var(--ink);color:#fff;text-decoration:none}
 @media(prefers-reduced-motion:reduce){.pts{transition:none}}
 
-/* ----- level picker ----- */
-.levels{display:flex;gap:8px;width:100%;max-width:520px}
-.lv{flex:1;display:flex;flex-direction:column;gap:2px;align-items:center;justify-content:center;text-align:center;padding:10px 6px;border-radius:14px;min-height:72px;line-height:1.2}
-.lv b{font-size:1rem}
-.lv span{font-size:.72rem;color:var(--mute);font-weight:400}
-.lv.on{background:var(--ink);color:#fff;border-color:var(--ink)}
-.lv.on span{color:#d1d5db}
-.final+.how,.level .lvl{margin:0}
-#end-level{text-transform:capitalize}
+/* ----- difficulty tag ----- */
+.tag{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.72rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;background:var(--soft);color:var(--mute)}
+.tag.medium{background:#fff3cd;color:#8a6100}
+.tag.hard{background:#ffe0e0;color:#b42318}
+.tag.easy{background:#dcf5e6;color:#17794a}

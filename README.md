@@ -10,15 +10,18 @@ Static site (plain HTML/CSS/JS, no build step) plus Cloudflare Pages Functions.
 | `/daily/` | 3 cards a day, same for everyone (picked by UTC date), score out of 300, global leaderboard |
 | `/room/` | Two players. Make a room, share the 4-letter code or invite link. 6 cards, alternating: one reads the gibberish out loud, the other types the word. Team score out of 600 |
 
-## Difficulty levels
-Pick one before you play, in both modes (in a room the host picks).
-- **Easy**: everyday words, clean syllables ("Eye Scream" = ice cream)
-- **Medium**: tricky words and two-word phrases ("Eyes Skate Ing" = ice skating)
-- **Hard**: long phrases, idioms and places ("Pump Kin Spy Sluh Tay" = pumpkin spice latte)
+## Difficulty
+Every game ramps up, with no level to pick.
+- **Daily:** 3 cards: easy, then medium, then hard.
+- **With a friend:** 6 cards: 1-2 easy, 3-4 medium, 5-6 hard. Players alternate, so each one reads a card of every level.
 
-In the daily, each level is its own puzzle each day with its own leaderboard (the level is stored in the `day` column, e.g. `hard:2026-12-19`, so no schema change was needed).
+Points are the same on every card (100, minus 1 per second).
 
-Add words in `data.js` under `LEVELS` as `[answer, gibberish]` (`"a|b"` accepts two spellings). The daily draws 3 words per level per day, so a level with N words lasts about N/3 days before repeating.
+- **Easy:** everyday words ("Eye Scream" = ice cream)
+- **Medium:** tricky words and two-word phrases ("Eyes Skate Ing" = ice skating)
+- **Hard:** long phrases, idioms and places ("Pump Kin Spy Sluh Tay" = pumpkin spice latte)
+
+Add words in `data.js` under `LEVELS` as `[answer, gibberish]` (`"a|b"` accepts two spellings). The daily uses one word per level per day.
 
 ## Setup (Cloudflare Pages)
 - Framework preset: None, build command: empty, build output directory: `/`

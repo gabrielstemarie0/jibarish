@@ -1,13 +1,11 @@
 // Jibarish leaderboard. Needs a Cloudflare D1 database bound as DB (schema: schema.sql).
-// GET  /api/jibarish?level=easy&pid=...       today's totals, top 10 and (if pid has played) your rank
+// GET  /api/jibarish?pid=...                 today's totals, top 10 and (if pid has played) your rank
 // POST /api/jibarish {day,pid,name,rounds}   submit a score; rounds = [{pts,ms}] x3 (first one per player per day wins)
 // POST /api/jibarish {day,pid,name,rename:true} change your leaderboard name
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const utcDay = (offset = 0) => new Date(Date.now() + offset * 864e5).toISOString().slice(0, 10);
 const cleanName = (s) => String(s ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 16);
-const ROUNDS = 3, LEVELS = ["easy", "medium", "hard"];
-// Each level has its own leaderboard. The level is folded into the "day" column ("hard:2026-12-19"), so no schema change is needed.
-const levelOf = (l) => (LEVELS.includes(l) ? l : "easy");
+const ROUNDS = 3;
 
 async function summary(db, day, pid) {
   const total = (await db.prepare("SELECT COUNT(*) AS c FROM jibarish_scores WHERE day = ?").bind(day).first()).c;
@@ -31,17 +29,17 @@ export async function onRequest({ request, env }) {
 
   if (request.method === "GET") {
     const pid = url.searchParams.get("pid");
-    return json(await summary(env.DB, levelOf(url.searchParams.get("level")) + ":" + utcDay(), pidOk(pid) ? pid : null));
+    return json(await summary(env.DB, utcDay(), pidOk(pid) ? pid : null));
   }
   if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
 
   let b; try { b = await request.json(); } catch { return json({ error: "bad json" }, 400); }
-  const day = b.day, name = cleanName(b.name) || "Player", key = levelOf(b.level) + ":" + day;
+  const day = b.day, name = cleanName(b.name) || "Player";
   if (!pidOk(b.pid)) return json({ error: "bad pid" }, 400);
   if (day !== utcDay() && day !== utcDay(-1)) return json({ error: "that day is closed" }, 400);
 
   if (b.rename) {
-    await env.DB.prepare("UPDATE jibarish_scores SET name = ? WHERE day = ? AND pid = ?").bind(name, key, b.pid).run();
+    await env.DB.prepare("UPDATE jibarish_scores SET name = ? WHERE day = ? AND pid = ?").bind(name, day, b.pid).run();
   } else {
     const r = b.rounds;
     if (!Array.isArray(r) || r.length !== ROUNDS) return json({ error: "bad rounds" }, 400);
@@ -52,7 +50,7 @@ export async function onRequest({ request, env }) {
       if (x.pts > Math.max(0, 100 - Math.floor(x.ms / 1000))) return json({ error: "bad points" }, 400); // points must match the clock
       pts += x.pts; ms += x.ms;
     }
-    await env.DB.prepare("INSERT OR IGNORE INTO jibarish_scores (day, pid, name, pts, ms, created) VALUES (?, ?, ?, ?, ?, ?)").bind(key, b.pid, name, pts, ms, Date.now()).run();
+    await env.DB.prepare("INSERT OR IGNORE INTO jibarish_scores (day, pid, name, pts, ms, created) VALUES (?, ?, ?, ?, ?, ?)").bind(day, b.pid, name, pts, ms, Date.now()).run();
   }
-  return json(await summary(env.DB, key, b.pid));
+  return json(await summary(env.DB, day, b.pid));
 }

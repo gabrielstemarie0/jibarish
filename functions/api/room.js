@@ -2,7 +2,8 @@
 // Two players per room. Six turns, alternating: the clue-giver reads the gibberish out loud, the other player types the word.
 // Points are the same 100-minus-1-per-second as the daily game, measured on the server clock, and shared by both players.
 // GET  /api/room?code=ABCD&pid=...                  current room state (polled about once a second)
-// POST /api/room {action:"create",pid,name,n}       n = number of words in data.js
+// POST /api/room {action:"create",pid,name,ns}      ns = number of words in each level of data.js: [easy, medium, hard]
+// Difficulty ramps up: cards 1-2 easy, 3-4 medium, 5-6 hard. Players alternate, so each one reads a card of every level.
 //                {action:"join",code,pid,name}
 //                {action:"start",code,pid}          host only, needs 2 players
 //                {action:"solve",code,pid,turn}     the guesser got it
@@ -23,18 +24,21 @@ function tick(s, now) { // a card nobody solved in two minutes counts as skipped
 }
 function view(s, pid, now) {
   const you = s.players.findIndex((p) => p.pid === pid);
-  const out = { code: s.code, status: s.status, now, you, level: s.level, players: s.players.map((p) => ({ name: p.name })), turns: TURNS, turn: s.turn, results: s.results };
+  const out = { code: s.code, status: s.status, now, you, players: s.players.map((p) => ({ name: p.name })), turns: TURNS, turn: s.turn, results: s.results };
   if (s.status === "playing") {
     out.startsAt = s.startsAt; out.giver = s.turn % 2;
     if (you >= 0) out.card = s.cards[s.turn]; // trust-based: the guesser's browser checks the answer against data.js
   }
   return out;
 }
-function pickCards(n) {
-  const idx = Array.from({ length: n }, (_, i) => i), buf = new Uint32Array(TURNS);
-  crypto.getRandomValues(buf);
-  for (let i = 0; i < TURNS; i++) { const j = i + (buf[i] % (n - i)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
-  return idx.slice(0, TURNS);
+function pickCards(ns) { // two different words from each level; a card is an index into that level's list
+  const cards = [], buf = new Uint32Array(2);
+  for (const n of ns) {
+    crypto.getRandomValues(buf);
+    const a = buf[0] % n; let b = buf[1] % (n - 1); if (b >= a) b++;
+    cards.push(a, b);
+  }
+  return cards;
 }
 // read-modify-write with an optimistic version check, so two players acting at once can't clobber each other
 async function mutate(db, code, fn) {
@@ -69,12 +73,12 @@ export async function onRequest({ request, env }) {
   const pid = b.pid, name = cleanName(b.name);
 
   if (b.action === "create") {
-    const n = b.n, level = LEVELS.includes(b.level) ? b.level : "easy";
-    if (!Number.isInteger(n) || n < TURNS || n > 5000) return json({ error: "bad word count" }, 400);
+    const ns = b.ns;
+    if (!Array.isArray(ns) || ns.length !== 3 || !ns.every((n) => Number.isInteger(n) && n >= 2 && n <= 5000)) return json({ error: "bad word counts" }, 400);
     await db.prepare("DELETE FROM rooms WHERE updated < ?").bind(Date.now() - 6 * 36e5).run();
     for (let i = 0; i < 8; i++) {
       const code = Array.from(crypto.getRandomValues(new Uint8Array(4)), (x) => ALPHA[x % ALPHA.length]).join("");
-      const s = { code, status: "lobby", level, players: [{ pid, name }], cards: pickCards(n), turn: 0, startsAt: 0, results: [] };
+      const s = { code, status: "lobby", players: [{ pid, name }], cards: pickCards(ns), turn: 0, startsAt: 0, results: [] };
       try { await db.prepare("INSERT INTO rooms (code, state, version, updated) VALUES (?, ?, 0, ?)").bind(code, JSON.stringify(s), Date.now()).run(); }
       catch { continue; } // code already taken, try another
       return json(view(s, pid, Date.now()));

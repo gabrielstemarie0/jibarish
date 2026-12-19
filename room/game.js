@@ -7,8 +7,8 @@
     del(k) { try { localStorage.removeItem(k); } catch {} },
   };
   const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
-  const wordOf = (i) => { const [a, gib] = LEVELS[view.level][i], accept = a.split("|"); return { answer: accept[0], accept, gib }; };
-  const cap = (x) => x[0].toUpperCase() + x.slice(1);
+  const LV = ["easy", "medium", "hard"], levelAt = (turn) => LV[Math.floor(turn / 2)];   // cards 1-2 easy, 3-4 medium, 5-6 hard
+  const wordOf = (i, turn) => { const [a, gib] = LEVELS[levelAt(turn)][i], accept = a.split("|"); return { answer: accept[0], accept, gib }; };
 
   // same browser id + name as the daily game
   let pid = store.get("jb-pid");
@@ -16,16 +16,6 @@
   let name = store.get("jb-name") || "";
   $("name").value = name;
 
-  let level = LEVELS[store.get("jb-level")] ? store.get("jb-level") : "easy";
-  function renderLevels() {   // the host picks the difficulty before making the room
-    const box = $("levels"); box.textContent = "";
-    for (const lv of Object.keys(LEVELS)) {
-      const b = document.createElement("button"); b.type = "button"; b.className = "lv" + (lv === level ? " on" : "");
-      const t = document.createElement("b"); t.textContent = cap(lv); const d = document.createElement("span"); d.textContent = LEVEL_INFO[lv];
-      b.append(t, d); b.addEventListener("click", () => { level = lv; store.set("jb-level", lv); renderLevels(); }); box.append(b);
-    }
-  }
-  renderLevels();
   let view = null, code = null, offset = 0, poll = null, ticker = null, busy = false, key = "", ended = false;
 
   async function api(method, body, query = "") {
@@ -53,7 +43,7 @@
   }
   $("create").addEventListener("click", async () => {
     if (!myName()) return; entryErr("");
-    try { await enter(await api("POST", { action: "create", pid, name, level, n: LEVELS[level].length })); } catch (e) { entryErr(e.message); }
+    try { await enter(await api("POST", { action: "create", pid, name, ns: LV.map((l) => LEVELS[l].length) })); } catch (e) { entryErr(e.message); }
   });
   $("join-form").addEventListener("submit", async (e) => {
     e.preventDefault(); if (!myName()) return; entryErr("");
@@ -101,7 +91,6 @@
   function paintLobby(v) {
     section("lobby");
     $("room-code").textContent = v.code;
-    $("lobby-level").textContent = cap(v.level) + " · " + LEVEL_INFO[v.level];
     const ul = $("players"); ul.textContent = "";
     v.players.forEach((p, i) => { const li = document.createElement("li"); li.textContent = p.name + (i === v.you ? " (you)" : "") + (i === 0 ? " · host" : ""); ul.append(li); });
     if (v.players.length < 2) { const li = document.createElement("li"); li.className = "wait"; li.textContent = "Waiting for your friend…"; ul.append(li); }
@@ -109,8 +98,8 @@
     $("start").hidden = !(host && v.players.length === 2);
     $("lobby-msg").textContent = v.players.length < 2 ? "Send them the code or the invite link." : host ? "Ready when you are." : "Waiting for the host to start…";
   }
-  function resultLine(r) {
-    const w = wordOf(r.card);
+  function resultLine(r, i) {
+    const w = wordOf(r.card, i);
     return r.skipped ? `It was “${w.answer}”` : `✓ ${w.answer}  +${r.pts}`;
   }
   function paintGame(v) {
@@ -119,14 +108,15 @@
     const dots = $("dots");
     if (dots.children.length !== v.turns) { dots.textContent = ""; for (let i = 0; i < v.turns; i++) dots.append(document.createElement("i")); }
     [...dots.children].forEach((d, n) => { d.className = n < v.turn ? "done" : n === v.turn ? "now" : ""; });
-    $("round").textContent = `${cap(v.level)} · Card ${v.turn + 1} of ${v.turns}`;
+    $("round").textContent = `Card ${v.turn + 1} of ${v.turns}`;
+    $("tag").textContent = levelAt(v.turn); $("tag").className = "tag " + levelAt(v.turn);
 
     if (now < v.startsAt) {                                   // short countdown between cards
       $("pts").textContent = Math.max(1, Math.ceil((v.startsAt - now) / 1000));
       $("pts").className = "pts count";
       $("role").textContent = giving ? "Next: you read the card out loud" : `Next: ${giver} reads, you type`;
       $("gib").textContent = ""; $("answer-form").hidden = true; $("skip").hidden = true;
-      $("reveal").textContent = v.results.length ? resultLine(v.results[v.results.length - 1]) : "";
+      $("reveal").textContent = v.results.length ? resultLine(v.results[v.results.length - 1], v.results.length - 1) : "";
       key = "";
       return;
     }
@@ -136,7 +126,7 @@
     $("skip").hidden = false;
     if (giving) {
       $("role").textContent = "Read this out loud. Don't spell it!";
-      $("gib").textContent = wordOf(v.card).gib; $("answer-form").hidden = true;
+      $("gib").textContent = wordOf(v.card, v.turn).gib; $("answer-form").hidden = true;
     } else {
       $("role").textContent = `${giver} is reading you a card. Type the word.`;
       $("gib").textContent = "🎧"; $("answer-form").hidden = false;
@@ -153,13 +143,13 @@
     $("total").textContent = total;
     const ol = $("cards"); ol.textContent = "";
     v.results.forEach((r, i) => {
-      const w = wordOf(r.card), li = document.createElement("li"), d = document.createElement("div"), b = document.createElement("b"), s = document.createElement("span"), pt = document.createElement("div");
+      const w = wordOf(r.card, i), li = document.createElement("li"), d = document.createElement("div"), b = document.createElement("b"), s = document.createElement("span"), pt = document.createElement("div");
       d.className = "w"; pt.className = "p";
-      b.textContent = w.answer; s.textContent = `${v.players[i % 2].name} read “${w.gib}”` + (r.skipped ? " · skipped" : ` · ${(r.ms / 1000).toFixed(1)}s`);
+      b.textContent = w.answer; s.textContent = `${levelAt(i)} · ${v.players[i % 2].name} read “${w.gib}”` + (r.skipped ? " · skipped" : ` · ${(r.ms / 1000).toFixed(1)}s`);
       pt.textContent = r.pts; d.append(b, s); li.append(d, pt); ol.append(li);
     });
     $("share").onclick = async () => {
-      const t = `Jibarish with a friend (${v.level}): ${total}/${v.turns * 100}\n${v.results.map((r) => (r.skipped ? "⬛" : r.pts >= 80 ? "🟩" : r.pts >= 50 ? "🟨" : "🟧")).join("")}\n${location.origin}/room/`;
+      const t = `Jibarish with a friend: ${total}/${v.turns * 100}\n${v.results.map((r) => (r.skipped ? "⬛" : r.pts >= 80 ? "🟩" : r.pts >= 50 ? "🟨" : "🟧")).join("")}\n${location.origin}/room/`;
       try { await navigator.clipboard.writeText(t); $("share").textContent = "Copied"; } catch { prompt("Copy your result:", t); }
       setTimeout(() => { $("share").textContent = "Share"; }, 1600);
     };
@@ -171,7 +161,7 @@
     e.preventDefault();
     const v = view, inp = $("answer"), g = norm(inp.value);
     if (!v || busy || !g || v.status !== "playing") return;
-    if (wordOf(v.card).accept.some((a) => norm(a) === g)) {
+    if (wordOf(v.card, v.turn).accept.some((a) => norm(a) === g)) {
       busy = true; inp.disabled = true;
       try { apply(await act("solve", { turn: v.turn })); } catch (e2) { $("reveal").textContent = e2.message; inp.disabled = false; }
       busy = false;

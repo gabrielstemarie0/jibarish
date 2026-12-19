@@ -15,10 +15,13 @@
     let a = hash(seed);
     return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   }
-  function pickCards(lv, day) {
-    const words = LEVELS[lv], r = rngFor("jibarish-" + lv + "-" + day), idx = words.map((_, i) => i);
-    for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
-    return idx.slice(0, ROUNDS).map((i) => { const [a, gib] = words[i], accept = a.split("|"); return { answer: accept[0], accept, gib }; });
+  // three cards that get harder: the first is easy, the second medium, the last hard
+  const ORDER = ["easy", "medium", "hard"];
+  function pickCards(day) {
+    return ORDER.map((lv) => {
+      const words = LEVELS[lv], r = rngFor("jibarish-" + lv + "-" + day), [a, gib] = words[Math.floor(r() * words.length)], accept = a.split("|");
+      return { level: lv, answer: accept[0], accept, gib };
+    });
   }
 
   // ----- scoring: 100 points per card, minus 1 for every full second spent -----
@@ -27,26 +30,20 @@
   const isRight = (card, guess) => { const g = norm(guess); return g !== "" && card.accept.some((a) => norm(a) === g); };
 
   const today = dayKey();
-  // each level is its own daily puzzle with its own progress and leaderboard
-  let level, cards, state;
-  const save = () => store.set("jb-state-" + level, state);
-  function loadLevel(lv) {
-    level = lv; store.set("jb-level", lv);
-    cards = pickCards(lv, today);
-    state = store.get("jb-state-" + lv);
-    if (!state || state.day !== today) state = { day: today, rounds: [], startedAt: null };
-    result = null; busy = false; clearInterval(timer);
-  }
+  const cards = pickCards(today);
+  let state = store.get("jb-state");
+  if (!state || state.day !== today) state = { day: today, rounds: [], startedAt: null };
+  const save = () => store.set("jb-state", state);
   let pid = store.get("jb-pid");
   if (!pid) { pid = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now().toString(16); store.set("jb-pid", pid); }
   let name = store.get("jb-name") || "Player" + Math.floor(1000 + Math.random() * 9000);
-  var result = null;
+  let result = null;
   async function api(method, body, query = "") {
     const res = await fetch("/api/jibarish" + query, { method, headers: body ? { "content-type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
     if (!res.ok) throw new Error("api " + res.status);
     return res.json();
   }
-  var timer = null, busy = false;
+  let timer = null, busy = false;
 
   // ----- playing -----
   function show(view) { for (const id of ["start", "play-view", "end"]) $(id).hidden = id !== view; }
@@ -60,6 +57,7 @@
     $("round").textContent = `Card ${i + 1} of ${ROUNDS}`;
     [...$("dots").children].forEach((d, n) => { d.className = n < i ? "done" : n === i ? "now" : ""; });
     $("gib").textContent = cards[i].gib;
+    $("tag").textContent = cards[i].level; $("tag").className = "tag " + cards[i].level;
     $("reveal").textContent = "";
     const inp = $("answer"); inp.value = ""; inp.disabled = false; inp.classList.remove("wrong");
     $("skip").disabled = false;
@@ -113,18 +111,16 @@
   function shareText() {
     const line = state.rounds.map((r) => (r.skipped ? "⬛" : r.pts >= 80 ? "🟩" : r.pts >= 50 ? "🟨" : "🟧") + " " + r.pts).join("  ");
     const pct = result && result.me ? ` · beat ${result.me.beaten}%` : "";
-    return `Jibarish ${level} ${today}\n${total()}/${ROUNDS * MAX}${pct}\n${line}\n${location.origin}${location.pathname}`;
+    return `Jibarish ${today}\n${total()}/${ROUNDS * MAX}${pct}\n${line}\n${location.origin}${location.pathname}`;
   }
   function showEnd() {
     clearInterval(timer);
-    $("beat").hidden = true; $("lbh").hidden = true; $("name-form").hidden = true; $("lb").textContent = "";
-    $("end-level").textContent = level;
     $("total").textContent = total();
     $("cards").innerHTML = "";
     state.rounds.forEach((r, i) => {
       const li = document.createElement("li"), w = document.createElement("div"), b = document.createElement("b"), s = document.createElement("span"), p = document.createElement("div");
       w.className = "w"; p.className = "p";
-      b.textContent = cards[i].answer; s.textContent = cards[i].gib + (r.skipped ? " · skipped" : ` · ${(r.ms / 1000).toFixed(1)}s`);
+      b.textContent = cards[i].answer; s.textContent = cards[i].level + " · " + cards[i].gib + (r.skipped ? " · skipped" : ` · ${(r.ms / 1000).toFixed(1)}s`);
       p.textContent = r.pts; w.append(b, s); li.append(w, p); $("cards").append(li);
     });
     show("end");
@@ -147,8 +143,8 @@
   }
   async function leaderboard() {
     try {
-      result = state.submitted ? await api("GET", null, `?level=${level}&pid=${encodeURIComponent(pid)}`)
-        : await api("POST", { day: state.day, level, pid, name, rounds: state.rounds.map((r) => ({ pts: r.pts, ms: Math.round(r.ms) })) });
+      result = state.submitted ? await api("GET", null, `?pid=${encodeURIComponent(pid)}`)
+        : await api("POST", { day: state.day, pid, name, rounds: state.rounds.map((r) => ({ pts: r.pts, ms: Math.round(r.ms) })) });
       if (!result.me) { result = null; return; }
       state.submitted = true; save();
     } catch { result = null; return; }       // no backend configured: the game still works, just without a leaderboard
@@ -161,10 +157,9 @@
     e.preventDefault();
     const n = $("name").value.trim().slice(0, 16); if (!n) return;
     name = n; store.set("jb-name", n);
-    try { const r = await api("POST", { day: state.day, level, pid, name, rename: true }); if (r.me) result = r; } catch {}
+    try { const r = await api("POST", { day: state.day, pid, name, rename: true }); if (r.me) result = r; } catch {}
     renderLeaderboard();
   });
-  let cdTimer = null;
   function countdown() {
     const el = $("countdown");
     const upd = () => {
@@ -172,7 +167,7 @@
       el.textContent = [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((x) => String(x).padStart(2, "0")).join(":");
       if (s === 0) location.reload();
     };
-    upd(); if (!cdTimer) cdTimer = setInterval(upd, 1000);
+    upd(); setInterval(upd, 1000);
   }
   $("share").addEventListener("click", async () => {
     const t = shareText(), btn = $("share");
@@ -181,27 +176,8 @@
     setTimeout(() => { btn.textContent = "Share"; }, 1600);
   });
 
-  // ----- level picker (on the start screen and the end screen) -----
-  function renderPickers() {
-    for (const id of ["levels-start", "levels-end"]) {
-      const box = $(id); box.textContent = "";
-      for (const lv of Object.keys(LEVELS)) {
-        const b = document.createElement("button"), done = (store.get("jb-state-" + lv) || {}).day === today && (store.get("jb-state-" + lv).rounds || []).length >= ROUNDS;
-        b.type = "button"; b.className = "lv" + (lv === level ? " on" : "");
-        const t = document.createElement("b"); t.textContent = lv[0].toUpperCase() + lv.slice(1) + (done ? " ✓" : "");
-        const d = document.createElement("span"); d.textContent = LEVEL_INFO[lv];
-        b.append(t, d); b.addEventListener("click", () => go(lv)); box.append(b);
-      }
-    }
-  }
-  function go(lv) {
-    loadLevel(lv); renderPickers();
-    if (state.rounds.length >= ROUNDS) showEnd();
-    else if (state.startedAt) showCard();          // resume mid-card after a refresh; the clock kept running
-    else { $("play").textContent = state.rounds.length > 0 ? "Continue" : "Play " + lv; show("start"); }
-  }
-
   // ----- boot -----
-  const want = new URLSearchParams(location.search).get("level") || store.get("jb-level");
-  go(LEVELS[want] ? want : "easy");
+  if (state.rounds.length >= ROUNDS) showEnd();
+  else if (state.startedAt) showCard();          // resume mid-card after a refresh; the clock kept running
+  else if (state.rounds.length > 0) { $("play").textContent = "Continue"; show("start"); }
 })();

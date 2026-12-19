@@ -13,9 +13,8 @@
 
 <main>
   <section id="entry" class="center">
-    <p class="how">Two players, six cards. You take turns: one reads the card out loud, the other types what they hear. Use a call or sit side by side.</p>
+    <p class="how">Two players, six cards that get harder as you go. You take turns: one reads the card out loud, the other types what they hear. Use a call or sit side by side.</p>
     <div class="field"><label for="name" class="level">Your name</label><input id="name" class="txt" maxlength="16" type="text" autocomplete="off" placeholder="Your name"></div>
-    <div id="levels" class="levels" role="group" aria-label="Difficulty"></div>
     <button id="create" type="button" class="play">Create a room</button>
     <p class="how fine">or join a friend</p>
     <form id="join-form" class="inline" autocomplete="off">
@@ -29,7 +28,6 @@
   <section id="lobby" class="center" hidden>
     <p class="level">Room code</p>
     <div id="room-code" class="code"></div>
-    <p id="lobby-level" class="level"></p>
     <button id="copy" type="button" class="ghost">Copy invite link</button>
     <ul id="players" class="players"></ul>
     <p id="lobby-msg" class="how fine"></p>
@@ -37,7 +35,7 @@
   </section>
 
   <section id="game" class="center" hidden>
-    <div class="top"><span id="round" class="level"></span><span id="dots" class="dots" aria-hidden="true"></span></div>
+    <div class="top"><span id="round" class="level"></span><span id="tag" class="tag"></span><span id="dots" class="dots" aria-hidden="true"></span></div>
     <p id="role" class="role"></p>
     <div id="pts" class="pts">100</div>
     <div id="gib" class="gib"></div>
