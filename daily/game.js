@@ -20,7 +20,7 @@
   function pickCards(day) {
     return ORDER.map((lv) => {
       const words = LEVELS[lv], r = rngFor("jibarish-" + lv + "-" + day), [a, gib] = words[Math.floor(r() * words.length)], accept = a.split("|");
-      return { level: lv, answer: accept[0], accept, gib };
+      return { level: lv, answer: accept[0], accept, gib: lv === "hard" ? flipGib(gib) : gib };
     });
   }
 
@@ -58,6 +58,8 @@
     [...$("dots").children].forEach((d, n) => { d.className = n < i ? "done" : n === i ? "now" : ""; });
     $("gib").textContent = cards[i].gib;
     $("tag").textContent = cards[i].level; $("tag").className = "tag " + cards[i].level;
+    $("hint").textContent = cards[i].level === "hard" ? "Backwards! Start from the right and read to the left." : "";
+    if ($("hear").dataset.ok) $("hear").hidden = cards[i].level === "hard";
     $("reveal").textContent = "";
     const inp = $("answer"); inp.value = ""; inp.disabled = false; inp.classList.remove("wrong");
     $("skip").disabled = false;
@@ -98,7 +100,7 @@
     inp.select();
   });
   if ("speechSynthesis" in window) {
-    $("hear").hidden = false;
+    $("hear").dataset.ok = "1"; $("hear").hidden = false;
     $("hear").addEventListener("click", () => {
       const u = new SpeechSynthesisUtterance(cards[state.rounds.length].gib.toLowerCase());
       u.rate = 1.1; speechSynthesis.cancel(); speechSynthesis.speak(u);

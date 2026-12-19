@@ -148,3 +148,5 @@ a.play.alt:hover{background:#fff}
 button:disabled{opacity:.5}
 .gib:empty{display:none}
 h1 small{color:#ffe14d;opacity:.75}
+.hint{margin:0;font-weight:700;background:#000;color:#ffe14d;padding:2px 12px;transform:rotate(1deg)}
+.hint:empty{display:none}

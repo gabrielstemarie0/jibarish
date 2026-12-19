@@ -17,11 +17,13 @@ Every game ramps up, with no level to pick.
 
 Points are the same on every card (100, minus 1 per second).
 
-- **Easy:** everyday words ("Eye Scream" = ice cream)
-- **Medium:** tricky words and two-word phrases ("Eyes Skate Ing" = ice skating)
-- **Hard:** long phrases, idioms and places ("Pump Kin Spy Sluh Tay" = pumpkin spice latte)
+- **Easy:** syllable by syllable ("Hell Ick Op Ter" = helicopter)
+- **Medium:** decoy words, where every chunk is a real word that means something else ("Walk A Mowley" = guacamole)
+- **Hard:** backwards. The chunks are shown in reverse order, so "Un Lee Poh Nuh" has to be flipped to "Nuh Poh Lee Un" = napoleon. In a room the reader reads it out as written and the guesser flips it in their head.
 
-Add words in `data.js` under `LEVELS` as `[answer, gibberish]` (`"a|b"` accepts two spellings). The daily uses one word per level per day.
+Every answer is one short thing (a food, object, place, person or animal) of one or two words.
+
+Add words in `data.js` under `LEVELS` as `[answer, gibberish]` (`"a|b"` accepts two spellings). For Hard, write the gibberish the normal way; the game flips it. The daily uses one word per level per day.
 
 ## Setup (Cloudflare Pages)
 - Framework preset: None, build command: empty, build output directory: `/`

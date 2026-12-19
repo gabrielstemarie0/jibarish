@@ -15,7 +15,7 @@
 <main>
   <section id="start" class="center">
     <p class="how">Three cards. Each one is a word spelled like it sounds.<br>Say it out loud, then type what you hear.</p>
-    <p class="how fine">Each card starts at 100 points and loses 1 every second. The cards get harder: easy, medium, hard.</p>
+    <p class="how fine">Each card starts at 100 points and loses 1 every second. The cards get harder: easy, medium, then a backwards one.</p>
     <button id="play" type="button" class="play">Play</button>
   </section>
 
@@ -27,6 +27,7 @@
     </div>
     <div id="pts" class="pts" aria-label="Points left on this card">100</div>
     <div id="gib" class="gib"></div>
+    <p id="hint" class="hint"></p>
     <form id="answer-form" autocomplete="off">
       <label for="answer" class="sr">Your guess</label>
       <input id="answer" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="What is it?">

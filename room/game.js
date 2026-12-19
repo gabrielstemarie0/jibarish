@@ -8,7 +8,7 @@
   };
   const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
   const LV = ["easy", "medium", "hard"], levelAt = (turn) => LV[Math.floor(turn / 2)];   // cards 1-2 easy, 3-4 medium, 5-6 hard
-  const wordOf = (i, turn) => { const [a, gib] = LEVELS[levelAt(turn)][i], accept = a.split("|"); return { answer: accept[0], accept, gib }; };
+  const wordOf = (i, turn) => { const lv = levelAt(turn), [a, gib] = LEVELS[lv][i], accept = a.split("|"); return { answer: accept[0], accept, gib: lv === "hard" ? flipGib(gib) : gib }; };
 
   // same browser id + name as the daily game
   let pid = store.get("jb-pid");
@@ -125,10 +125,10 @@
     $("reveal").textContent = "";
     $("skip").hidden = false;
     if (giving) {
-      $("role").textContent = "Read this out loud. Don't spell it!";
+      $("role").textContent = v.turn >= 4 ? "Read it out loud exactly as written. It's backwards, so your friend has to flip it!" : "Read this out loud. Don't spell it!";
       $("gib").textContent = wordOf(v.card, v.turn).gib; $("answer-form").hidden = true;
     } else {
-      $("role").textContent = `${giver} is reading you a card. Type the word.`;
+      $("role").textContent = v.turn >= 4 ? `${giver} is reading you a card. Heads up: it's backwards, so flip the order in your head.` : `${giver} is reading you a card. Type the word.`;
       $("gib").textContent = "🎧"; $("answer-form").hidden = false;
       if (key !== v.turn + "-on") { const inp = $("answer"); inp.value = ""; inp.disabled = false; inp.focus(); }
     }
