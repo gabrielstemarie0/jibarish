@@ -12,11 +12,19 @@ const BUCKETS = 12, MAXPTS = 300, WIDTH = MAXPTS / BUCKETS;
 const HIST_SQL = Array.from({ length: BUCKETS }, (_, i) => `COALESCE(SUM(pts >= ${i * WIDTH}${i + 1 < BUCKETS ? ` AND pts < ${(i + 1) * WIDTH}` : ""}), 0) AS b${i}`).join(", ");
 // 30 simulated players per day (same for everyone). They are the base of the percentile, so
 // "you beat X%" means something from the first real player on. Same idea as Equationle's bots.
+// Each bot plays the three cards the way real players do: Easy is a giveaway (85-100), Medium
+// almost always lands 50 or more (50-100), and Hard can go anywhere (a skip is 0). So the lowest
+// a bot can total is 85 + 50 + 0 = 135.
 const SIM = 30;
 function simScores(day) {
   let a = 2166136261; for (const ch of "jibarish-sim-" + day) { a ^= ch.charCodeAt(0); a = Math.imul(a, 16777619); } a >>>= 0;
   const r = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  return Array.from({ length: SIM }, () => Math.max(0, Math.min(MAXPTS, Math.round(150 + (r() + r() + r() + r() - 2) * 95))));
+  return Array.from({ length: SIM }, () => {
+    const easy = 100 - Math.round(3 + 12 * r() ** 1.6);           // 85-97, most people are quick
+    const medium = 100 - Math.round(6 + 44 * r() ** 1.3);         // 50-94
+    const hard = r() < 0.15 ? 0 : Math.max(0, 100 - Math.round(15 + 85 * r() ** 0.7)); // 0-85, some skip it
+    return easy + medium + hard;
+  });
 }
 
 async function summary(db, day, pid) {
