@@ -98,15 +98,6 @@
     inp.classList.remove("wrong"); void inp.offsetWidth; inp.classList.add("wrong");
     inp.select();
   });
-  if ("speechSynthesis" in window) {
-    $("hear").hidden = false;
-    $("hear").addEventListener("click", () => {
-      const u = new SpeechSynthesisUtterance(cards[state.rounds.length].gib.toLowerCase());
-      u.rate = 1.1; speechSynthesis.cancel(); speechSynthesis.speak(u);
-      $("answer").focus();
-    });
-  }
-
   // ----- results -----
   const total = () => state.rounds.reduce((s, r) => s + r.pts, 0);
   function shareText() {
