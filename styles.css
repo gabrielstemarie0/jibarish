@@ -159,3 +159,7 @@ h1 .logo b:nth-child(5n+1){background:#ffe14d}h1 .logo b:nth-child(5n+2){backgro
 h1 .logo b:nth-child(odd){transform:rotate(-4deg)}h1 .logo b:nth-child(even){transform:rotate(3deg) translateY(3px)}
 h1 small{color:#000;opacity:1;background:#fff;border:2px solid #000;padding:1px 8px;margin:0;box-shadow:2px 2px 0 #000}
 header:has(.back){padding-top:70px}
+
+/* logo: sound-bar bubble with ? and ! */
+h1 .mark{height:clamp(62px,17vw,78px);width:auto;display:block;overflow:visible}
+h1 .word{font-weight:700;font-size:clamp(1.7rem,7vw,2.4rem);letter-spacing:-.03em;line-height:1}
