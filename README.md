@@ -40,3 +40,6 @@ The guesser's browser checks the typed word against `data.js` (friendly, trust-b
 
 ## Only on The Daily Station
 Jibarish is a Daily Station original, played at `https://thedailystation.com/jibarish/`. The Station passes requests through with an `x-daily-station: 1` header, and `functions/_middleware.js` sends everyone else who opens this site's own address to the Station. The game's files use root paths (`/styles.css`, `/api/...`) that the Station's pass-through rewrites to `/jibarish/...`, so keep new links in that form.
+
+## Caching note
+The Station serves CSS and JS with a 4-hour cache, so browsers can keep an old `game.js` or `styles.css` after a deploy and break against the new HTML. Whenever you change `styles.css`, `data.js` or a `game.js`, bump the `?v=` number on those tags in `index.html`, `daily/index.html` and `room/index.html`.
