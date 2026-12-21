@@ -14,11 +14,24 @@
 <main>
   <section class="center">
     <p class="how">Words spelled the way they sound.<br>Read it out loud and figure out what it is.</p>
-    <a class="play menu" href="daily/">Daily</a>
-    <p class="how fine">3 cards a day. 100 points each, minus 1 per second.</p>
+    <a id="daily-btn" class="play menu" href="daily/">Daily</a>
+    <p id="daily-note" class="how fine">3 cards a day. 100 points each, minus 1 per second.</p>
     <a class="play menu alt" href="room/">Play with a friend</a>
     <p class="how fine">Share a room code. One of you reads the card out loud, the other types the word. 3 cards each.</p>
   </section>
 </main>
+<script>
+// Already played today's daily? Then the button takes you back to your results.
+(() => {
+  try {
+    const st = JSON.parse(localStorage.getItem("jb-state"));
+    const today = new Date().toISOString().slice(0, 10);
+    if (st && st.day === today && Array.isArray(st.rounds) && st.rounds.length >= 3) {
+      document.getElementById("daily-btn").textContent = "View score";
+      document.getElementById("daily-note").textContent = "You've played today's daily. Come back tomorrow for a new one.";
+    }
+  } catch {}
+})();
+</script>
 </body>
 </html>

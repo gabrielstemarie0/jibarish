@@ -180,3 +180,6 @@ h1 .word{font-weight:700;font-size:clamp(1.7rem,7vw,2.4rem);letter-spacing:-.03e
 .runs li.me .bar i{background:#6dff6d}
 .runs .t{font:700 .95rem var(--mono);min-width:2.2em;text-align:right}
 .runs li.gap{min-height:16px;justify-content:center}
+
+/* menu button lives in the top-right corner (the Station's own return button sits top-left) */
+.back{left:auto;right:16px;top:20px;z-index:5;font-size:.9rem;line-height:1.2}
