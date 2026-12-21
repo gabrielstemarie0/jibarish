@@ -86,7 +86,7 @@ a.play{display:inline-block;text-decoration:none;text-align:center}
 
 /* ----- difficulty tag ----- */
 .tag{display:inline-block;padding:2px 10px;border-radius:var(--r);font-size:.72rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;background:var(--soft);color:var(--mute)}
-.tag.medium{background:var(--card)3cd;color:#8a6100}
+.tag.medium{background:#fff3cd;color:#8a6100}
 .tag.hard{background:#ffe0e0;color:#b42318}
 .tag.easy{background:#dcf5e6;color:#17794a}
 
@@ -150,3 +150,12 @@ button:disabled{opacity:.5}
 h1 small{color:#ffe14d;opacity:.75}
 .hint{margin:0;font-weight:700;background:#000;color:#ffe14d;padding:2px 12px;transform:rotate(1deg)}
 .hint:empty{display:none}
+
+/* logo: one tilted tile per letter */
+h1{background:none;color:#000;padding:0;transform:none;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+h1 .logo{display:flex;gap:5px;font-size:clamp(1.3rem,6vw,2rem)}
+h1 .logo b{display:block;width:1.25em;height:1.35em;line-height:1.3em;text-align:center;border:3px solid #000;box-shadow:3px 3px 0 #000;color:#000;font-weight:700;letter-spacing:0}
+h1 .logo b:nth-child(5n+1){background:#ffe14d}h1 .logo b:nth-child(5n+2){background:#ff5ea8}h1 .logo b:nth-child(5n+3){background:#6dff6d}h1 .logo b:nth-child(5n+4){background:#ff3b30}h1 .logo b:nth-child(5n+5){background:#fff}
+h1 .logo b:nth-child(odd){transform:rotate(-4deg)}h1 .logo b:nth-child(even){transform:rotate(3deg) translateY(3px)}
+h1 small{color:#000;opacity:1;background:#fff;border:2px solid #000;padding:1px 8px;margin:0;box-shadow:2px 2px 0 #000}
+header:has(.back){padding-top:70px}
