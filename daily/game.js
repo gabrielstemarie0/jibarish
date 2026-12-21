@@ -200,16 +200,21 @@
   }
   function renderLeaderboard() {
     const ol = $("lb"); ol.textContent = "";
-    const add = (cls, r, n, t) => {
+    const add = (cls, r, n, t, you) => {
       const li = document.createElement("li"); li.className = cls;
-      for (const [c, v] of [["r", r], ["n", n], ["t", t]]) { const x = document.createElement("span"); x.className = c; x.textContent = v; li.append(x); }
-      ol.append(li);
+      const rank = document.createElement("span"); rank.className = "r"; rank.textContent = r;
+      const who = document.createElement("span"); who.className = "n";
+      const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = n; who.append(nm);
+      if (you) { const tag = document.createElement("small"); tag.className = "you-tag"; tag.textContent = "(YOU)"; who.append(tag); } // your name, then a lighter (YOU)
+      const pts = document.createElement("span"); pts.className = "t"; pts.textContent = t;
+      li.append(rank, who, pts); ol.append(li);
     };
+    const myName = (result.me && result.me.name) || name;
     let youShown = false;
-    result.top.forEach((row, i) => { if (row.you) youShown = true; add(row.you ? "you" : "", String(i + 1), row.you ? "You" : row.name, String(row.pts)); });
+    result.top.forEach((row, i) => { if (row.you) youShown = true; add(row.you ? "you" : "", String(i + 1), row.you ? myName : row.name, String(row.pts), row.you); });
     if (!youShown && result.me) {
       const gap = document.createElement("li"); gap.className = "gap"; gap.textContent = "···"; ol.append(gap);
-      add("you", String(result.me.rank), "You", String(result.me.pts));
+      add("you", String(result.me.rank), myName, String(result.me.pts), true);
     }
   }
   async function leaderboard() {
