@@ -9,7 +9,7 @@
 //                {action:"solve",code,pid,turn}     the guesser got it
 //                {action:"skip",code,pid,turn}      either player gives up on the card (0 points)
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-const LEVELS = ["easy", "medium", "hard"], TURNS = 6, GAP = 3500, LIMIT = 120000, ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const LEVELS = ["easy", "medium", "hard"], TURNS = 6, GAP = 3500, LIMIT = 100000, ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const pidOk = (p) => typeof p === "string" && /^[0-9a-zA-Z-]{8,64}$/.test(p);
 const cleanName = (s) => String(s ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 16) || "Player";
 const codeOk = (c) => typeof c === "string" && /^[A-Z]{4}$/.test(c);

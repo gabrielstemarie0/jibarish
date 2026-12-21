@@ -48,9 +48,11 @@
   // ----- playing -----
   function show(view) { for (const id of ["start", "play-view", "end"]) $(id).hidden = id !== view; }
   function tick() {
-    const p = pointsFor(Date.now() - state.startedAt);
+    if (busy || state.startedAt == null) return;
+    const ms = Date.now() - state.startedAt, p = pointsFor(ms);
     $("pts").textContent = p;
     $("pts").classList.toggle("low", p <= 20);
+    if (p <= 0) finishCard(true, true); // out of time: counts as a skip, then on to the next card (or the end screen)
   }
   function showCard() {
     const i = state.rounds.length;
@@ -70,17 +72,17 @@
     if (!state.startedAt) { state.startedAt = Date.now(); save(); }
     showCard();
   }
-  async function finishCard(skipped) {
+  async function finishCard(skipped, timedOut) {
     if (busy || state.startedAt == null) return;
     busy = true;
     clearInterval(timer);
-    const card = cards[state.rounds.length], ms = Date.now() - state.startedAt;
+    const card = cards[state.rounds.length], ms = timedOut ? MAX * 1000 : Date.now() - state.startedAt;
     const pts = skipped ? 0 : pointsFor(ms);
     state.rounds.push({ pts, ms, skipped });
     state.startedAt = null; save();
     $("answer").disabled = true; $("skip").disabled = true;
     $("pts").textContent = pts;
-    $("reveal").textContent = skipped ? `It was “${card.answer}”` : `✓ ${card.answer}  +${pts}`;
+    $("reveal").textContent = skipped ? (timedOut ? "Time’s up! " : "") + `It was “${card.answer}”` : `✓ ${card.answer}  +${pts}`;
     if (!skipped) document.body.classList.add("win");
     await wait(1500);
     document.body.classList.remove("win");
