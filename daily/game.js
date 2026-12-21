@@ -119,7 +119,84 @@
     });
     show("end");
     countdown();
+    recordRun();
+    renderRuns();
     leaderboard();
+  }
+
+  // ----- your runs: every finished daily in this browser, ranked best to worst -----
+  const getRuns = () => (store.get("jb-runs") || []).filter((x) => x && typeof x.day === "string" && Number.isInteger(x.pts));
+  function recordRun() {
+    const runs = getRuns();
+    if (!runs.some((x) => x.day === state.day)) { runs.push({ day: state.day, pts: total() }); store.set("jb-runs", runs.slice(-365)); }
+  }
+  function renderRuns() {
+    const runs = getRuns().map((x) => ({ day: x.day, pts: x.pts }));
+    if (!runs.some((x) => x.day === state.day)) runs.push({ day: state.day, pts: total() });
+    const ranked = [...runs].sort((a, b) => b.pts - a.pts || b.day.localeCompare(a.day));
+    const rankOf = (pts) => 1 + ranked.filter((x) => x.pts > pts).length; // ties share a rank
+    const mineAt = ranked.findIndex((x) => x.day === state.day), rank = rankOf(total()), best = Math.max(1, ranked[0].pts);
+    $("runs-sub").textContent = runs.length === 1 ? "First run: today's score sets the bar to beat."
+      : rank === 1 ? `New personal best! #1 of ${runs.length} runs.` : `Today ranks #${rank} of ${runs.length} runs.`;
+    const ol = $("runs"); ol.textContent = "";
+    const niceDay = (d) => d === state.day ? "Today" : new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    const add = (x) => {
+      const li = document.createElement("li"); li.className = x.day === state.day ? "me" : "";
+      const r = document.createElement("span"); r.className = "r"; r.textContent = "#" + rankOf(x.pts);
+      const d = document.createElement("span"); d.className = "d"; d.textContent = niceDay(x.day);
+      const bar = document.createElement("span"); bar.className = "bar"; const f = document.createElement("i"); f.style.width = Math.max(4, Math.round((100 * x.pts) / best)) + "%"; bar.append(f);
+      const t = document.createElement("b"); t.className = "t"; t.textContent = x.pts;
+      li.append(r, d, bar, t); ol.append(li);
+    };
+    const SHOW = 5;
+    if (mineAt < SHOW) ranked.slice(0, SHOW).forEach(add);
+    else { ranked.slice(0, SHOW - 1).forEach(add); const gap = document.createElement("li"); gap.className = "gap"; gap.textContent = "···"; ol.append(gap); add(ranked[mineAt]); }
+    $("runs-box").hidden = false;
+  }
+
+  // ----- where you placed: score distribution of everyone who played today -----
+  const BUCKETS = 12;
+  function curvePath(pts) { // smooth curve through the bar tops
+    let d = `M${pts[0][0]} ${pts[0][1]}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+      d += ` C${p1[0] + (p2[0] - p0[0]) / 6} ${p1[1] + (p2[1] - p0[1]) / 6}, ${p2[0] - (p3[0] - p1[0]) / 6} ${p2[1] - (p3[1] - p1[1]) / 6}, ${p2[0]} ${p2[1]}`;
+    }
+    return d;
+  }
+  function buildChart(host, hist, pts, max) {
+    const L = 16, R = 304, W = R - L, base = 124, top = 24, maxBar = Math.max(1, ...hist);
+    const bars = hist.map((v, i) => [L + ((i + 0.5) / BUCKETS) * W, base - (v / maxBar) * (base - top)]);
+    const area = `${curvePath([[L, base], ...bars, [R, base]])} L${R} ${base} L${L} ${base} Z`;
+    const target = L + (pts / max) * W;
+    host.innerHTML = `<svg viewBox="0 0 320 160" width="100%" aria-hidden="true">
+      <defs><clipPath id="chart-clip"><rect id="chart-clip-rect" x="0" y="0" width="${L}" height="160"/></clipPath></defs>
+      <path d="${area}" fill="#fff" stroke="#000" stroke-width="3" stroke-linejoin="round"/>
+      <path d="${area}" fill="#6dff6d" stroke="#000" stroke-width="3" stroke-linejoin="round" clip-path="url(#chart-clip)"/>
+      <path d="M${L} ${base} H${R}" stroke="#000" stroke-width="3"/>
+      <g font-family="Space Grotesk,system-ui,sans-serif" font-size="10" font-weight="700" fill="#000" text-anchor="middle"><text x="${L}" y="141">0</text><text x="${(L + R) / 2}" y="141">${max / 2}</text><text x="${R}" y="141">${max}</text></g>
+      <g id="chart-line" transform="translate(${L} 0)"><line x1="0" y1="14" x2="0" y2="${base}" stroke="#000" stroke-width="3"/><circle cx="0" cy="14" r="5" fill="#ff5ea8" stroke="#000" stroke-width="3"/>
+        <g id="chart-bubble"><rect x="-30" y="-14" width="60" height="20" fill="#ffe14d" stroke="#000" stroke-width="3"/><text id="chart-bubble-text" x="0" y="0" text-anchor="middle" font-family="Space Grotesk,system-ui,sans-serif" font-size="12" font-weight="700" fill="#000">0%</text></g></g></svg>`;
+    return { L, target, setX(x, pct) {
+      host.querySelector("#chart-line").setAttribute("transform", `translate(${x} 0)`);
+      host.querySelector("#chart-clip-rect").setAttribute("width", String(x));
+      host.querySelector("#chart-bubble-text").textContent = pct + "%";
+      host.querySelector("#chart-bubble").setAttribute("transform", `translate(${x < 33 ? 33 - x : x > 287 ? 287 - x : 0} 14)`); // keep the label inside the graph
+    } };
+  }
+  function showStanding(animate) {
+    const me = result.me, chart = buildChart($("chart"), result.hist, me.pts, result.max || 300);
+    $("standing").hidden = false;
+    if (!animate || reduced) { chart.setX(chart.target, me.beaten); $("pct").textContent = me.beaten; return; }
+    $("pct").textContent = "0"; chart.setX(chart.L, 0);
+    const t0 = performance.now(), dur = 1800;
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; // ease in and out
+      chart.setX(chart.L + (chart.target - chart.L) * e, Math.round(me.beaten * e));
+      $("pct").textContent = Math.round(me.beaten * e);
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
   function renderLeaderboard() {
     const ol = $("lb"); ol.textContent = "";
@@ -136,14 +213,15 @@
     }
   }
   async function leaderboard() {
+    const fresh = !state.submitted;
     try {
       result = state.submitted ? await api("GET", null, `?pid=${encodeURIComponent(pid)}`)
         : await api("POST", { day: state.day, pid, name, rounds: state.rounds.map((r) => ({ pts: r.pts, ms: Math.round(r.ms) })) });
       if (!result.me) { result = null; return; }
       state.submitted = true; save();
     } catch { result = null; return; }       // no backend configured: the game still works, just without a leaderboard
-    $("pct").textContent = result.me.beaten;
-    $("beat").hidden = false; $("lbh").hidden = false; $("name-form").hidden = false;
+    if (result.hist) showStanding(fresh);
+    $("lbh").hidden = false; $("name-form").hidden = false;
     $("name").value = name;
     renderLeaderboard();
   }

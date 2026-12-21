@@ -41,10 +41,23 @@
 
   <section id="end" hidden>
     <div class="final"><span id="total">0</span><small>/300</small></div>
-    <p id="beat" class="beat" hidden>You beat <b id="pct">0</b>% of players</p>
     <ol id="cards" class="cards"></ol>
-    <h2 class="lbh" id="lbh" hidden>Today's top scores</h2>
-    <ol id="lb" class="lb"></ol>
+    <section id="standing" class="standing" hidden>
+      <h2 class="lbh">Where you placed</h2>
+      <p id="beat" class="beat">You beat <b id="pct">0</b>% of players</p>
+      <div id="chart" class="chart" role="img" aria-label="How your score compares with other players today"></div>
+    </section>
+    <div class="boards">
+      <section>
+        <h2 class="lbh" id="lbh" hidden>Today's top scores</h2>
+        <ol id="lb" class="lb"></ol>
+      </section>
+      <section id="runs-box" hidden>
+        <h2 class="lbh">Your runs</h2>
+        <p id="runs-sub" class="runs-sub"></p>
+        <ol id="runs" class="runs"></ol>
+      </section>
+    </div>
     <form id="name-form" class="name-form" autocomplete="off" hidden>
       <label for="name" class="sr">Leaderboard name</label>
       <input id="name" maxlength="16" type="text" placeholder="Your name">

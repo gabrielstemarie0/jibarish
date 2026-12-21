@@ -6,17 +6,36 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), { status
 const utcDay = (offset = 0) => new Date(Date.now() + offset * 864e5).toISOString().slice(0, 10);
 const cleanName = (s) => String(s ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 16);
 const ROUNDS = 3;
+// Result graph: 12 buckets of 25 points across 0-300. Keep in sync with BUCKETS in daily/game.js.
+const BUCKETS = 12, MAXPTS = 300, WIDTH = MAXPTS / BUCKETS;
+const HIST_SQL = Array.from({ length: BUCKETS }, (_, i) => `COALESCE(SUM(pts >= ${i * WIDTH}${i + 1 < BUCKETS ? ` AND pts < ${(i + 1) * WIDTH}` : ""}), 0) AS b${i}`).join(", ");
+// 30 simulated players per day (same for everyone). They are the base of the percentile, so
+// "you beat X%" means something from the first real player on. Same idea as Equationle's bots.
+const SIM = 30;
+function simScores(day) {
+  let a = 2166136261; for (const ch of "jibarish-sim-" + day) { a ^= ch.charCodeAt(0); a = Math.imul(a, 16777619); } a >>>= 0;
+  const r = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  return Array.from({ length: SIM }, () => Math.max(0, Math.min(MAXPTS, Math.round(150 + (r() + r() + r() + r() - 2) * 95))));
+}
 
 async function summary(db, day, pid) {
   const total = (await db.prepare("SELECT COUNT(*) AS c FROM jibarish_scores WHERE day = ?").bind(day).first()).c;
   const { results } = await db.prepare("SELECT name, pts, ms, pid FROM jibarish_scores WHERE day = ? ORDER BY pts DESC, ms ASC, created ASC LIMIT 10").bind(day).all();
-  const out = { day, total, top: results.map((r) => ({ name: r.name, pts: r.pts, ms: r.ms, you: r.pid === pid })), me: null };
+  const h = await db.prepare(`SELECT ${HIST_SQL} FROM jibarish_scores WHERE day = ?`).bind(day).first();
+  const sim = simScores(day);
+  const hist = Array.from({ length: BUCKETS }, (_, i) => h["b" + i]);
+  for (const v of sim) hist[Math.min(BUCKETS - 1, Math.floor(v / WIDTH))]++;
+  const out = { day, total, top: results.map((r) => ({ name: r.name, pts: r.pts, ms: r.ms, you: r.pid === pid })), me: null, hist, max: MAXPTS };
   if (pid) {
     const mine = await db.prepare("SELECT name, pts, ms FROM jibarish_scores WHERE day = ? AND pid = ?").bind(day, pid).first();
     if (mine) {
       const ahead = (await db.prepare("SELECT COUNT(*) AS c FROM jibarish_scores WHERE day = ? AND (pts > ? OR (pts = ? AND ms < ?))").bind(day, mine.pts, mine.pts, mine.ms).first()).c;
       const lower = (await db.prepare("SELECT COUNT(*) AS c FROM jibarish_scores WHERE day = ? AND pts < ?").bind(day, mine.pts).first()).c;
-      out.me = { name: mine.name, pts: mine.pts, ms: mine.ms, rank: ahead + 1, beaten: Math.round((lower / total) * 100) };
+      const same = (await db.prepare("SELECT COUNT(*) AS c FROM jibarish_scores WHERE day = ? AND pts = ? AND pid != ?").bind(day, mine.pts, pid).first()).c;
+      // beaten = share of everyone else (real players + the simulated ones) with a lower score; ties count half
+      const below = lower + sim.filter((v) => v < mine.pts).length + 0.5 * (same + sim.filter((v) => v === mine.pts).length);
+      const pool = total - 1 + SIM;
+      out.me = { name: mine.name, pts: mine.pts, ms: mine.ms, rank: ahead + 1, beaten: Math.min(99, Math.round((below / pool) * 100)) };
     }
   }
   return out;
