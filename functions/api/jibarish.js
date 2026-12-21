@@ -1,5 +1,5 @@
 // Jibarish leaderboard. Needs a Cloudflare D1 database bound as DB (schema: schema.sql).
-// GET  /api/jibarish?pid=...                 today's totals, top 10 and (if pid has played) your rank
+// GET  /api/jibarish?pid=...                 today's player count, score graph and (if pid has played) your result
 // POST /api/jibarish {day,pid,name,rounds}   submit a score; rounds = [{pts,ms}] x3 (first one per player per day wins)
 // POST /api/jibarish {day,pid,name,rename:true} change your leaderboard name
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -27,26 +27,27 @@ function simScores(day) {
   });
 }
 
+// "You beat X%" is measured against the simulated players plus every real player who submitted BEFORE you.
+// Players who finish after you don't change your number, so it stays the same when you come back to it.
 async function summary(db, day, pid) {
   const total = (await db.prepare("SELECT COUNT(*) AS c FROM jibarish_scores WHERE day = ?").bind(day).first()).c;
-  const { results } = await db.prepare("SELECT name, pts, ms, pid FROM jibarish_scores WHERE day = ? ORDER BY pts DESC, ms ASC, created ASC LIMIT 10").bind(day).all();
-  const h = await db.prepare(`SELECT ${HIST_SQL} FROM jibarish_scores WHERE day = ?`).bind(day).first();
   const sim = simScores(day);
+  const mine = pid ? await db.prepare("SELECT name, pts, ms, created FROM jibarish_scores WHERE day = ? AND pid = ?").bind(day, pid).first() : null;
+  // the graph shows the group you are compared with: simulated players + real players before you (everyone, if you haven't played)
+  const before = mine ? " AND created < " + Number(mine.created) : "";
+  const h = await db.prepare(`SELECT ${HIST_SQL} FROM jibarish_scores WHERE day = ?${before}`).bind(day).first();
   const hist = Array.from({ length: BUCKETS }, (_, i) => h["b" + i]);
   for (const v of sim) hist[Math.min(BUCKETS - 1, Math.floor(v / WIDTH))]++;
-  const shown = (n) => (isBadName(n) ? "Player" : n); // hide any name saved before the filter existed
-  const out = { day, total, top: results.map((r) => ({ name: shown(r.name), pts: r.pts, ms: r.ms, you: r.pid === pid })), me: null, hist, max: MAXPTS };
-  if (pid) {
-    const mine = await db.prepare("SELECT name, pts, ms FROM jibarish_scores WHERE day = ? AND pid = ?").bind(day, pid).first();
-    if (mine) {
-      const ahead = (await db.prepare("SELECT COUNT(*) AS c FROM jibarish_scores WHERE day = ? AND (pts > ? OR (pts = ? AND ms < ?))").bind(day, mine.pts, mine.pts, mine.ms).first()).c;
-      const lower = (await db.prepare("SELECT COUNT(*) AS c FROM jibarish_scores WHERE day = ? AND pts < ?").bind(day, mine.pts).first()).c;
-      const same = (await db.prepare("SELECT COUNT(*) AS c FROM jibarish_scores WHERE day = ? AND pts = ? AND pid != ?").bind(day, mine.pts, pid).first()).c;
-      // beaten = share of everyone else (real players + the simulated ones) with a lower score; ties count half
-      const below = lower + sim.filter((v) => v < mine.pts).length + 0.5 * (same + sim.filter((v) => v === mine.pts).length);
-      const pool = total - 1 + SIM;
-      out.me = { name: shown(mine.name), pts: mine.pts, ms: mine.ms, rank: ahead + 1, beaten: Math.min(99, Math.round((below / pool) * 100)) };
-    }
+  const out = { day, total, top: [], me: null, hist, max: MAXPTS };
+  if (mine) {
+    const q = (cond) => db.prepare(`SELECT COUNT(*) AS c FROM jibarish_scores WHERE day = ? AND created < ? AND ${cond}`);
+    const earlier = (await q("1 = 1").bind(day, mine.created).first()).c;
+    const lower = (await q("pts < ?").bind(day, mine.created, mine.pts).first()).c;
+    const same = (await q("pts = ?").bind(day, mine.created, mine.pts).first()).c;
+    // beaten = share of that group with a lower score; ties count half
+    const below = lower + sim.filter((v) => v < mine.pts).length + 0.5 * (same + sim.filter((v) => v === mine.pts).length);
+    const shownName = isBadName(mine.name) ? "Player" : mine.name; // hide any name saved before the filter existed
+    out.me = { name: shownName, pts: mine.pts, ms: mine.ms, beaten: Math.min(99, Math.round((below / (earlier + SIM)) * 100)) };
   }
   return out;
 }

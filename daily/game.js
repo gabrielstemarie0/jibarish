@@ -199,25 +199,6 @@
     };
     requestAnimationFrame(step);
   }
-  function renderLeaderboard() {
-    const ol = $("lb"); ol.textContent = "";
-    const add = (cls, r, n, t, you) => {
-      const li = document.createElement("li"); li.className = cls;
-      const rank = document.createElement("span"); rank.className = "r"; rank.textContent = r;
-      const who = document.createElement("span"); who.className = "n";
-      const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = n; who.append(nm);
-      if (you) { const tag = document.createElement("small"); tag.className = "you-tag"; tag.textContent = "(YOU)"; who.append(tag); } // your name, then a lighter (YOU)
-      const pts = document.createElement("span"); pts.className = "t"; pts.textContent = t;
-      li.append(rank, who, pts); ol.append(li);
-    };
-    const myName = (result.me && result.me.name) || name;
-    let youShown = false;
-    result.top.forEach((row, i) => { if (row.you) youShown = true; add(row.you ? "you" : "", String(i + 1), row.you ? myName : row.name, String(row.pts), row.you); });
-    if (!youShown && result.me) {
-      const gap = document.createElement("li"); gap.className = "gap"; gap.textContent = "···"; ol.append(gap);
-      add("you", String(result.me.rank), myName, String(result.me.pts), true);
-    }
-  }
   async function leaderboard() {
     const fresh = !state.submitted;
     const nf = await filterReady;
@@ -229,9 +210,8 @@
       state.submitted = true; save();
     } catch { result = null; return; }       // no backend configured: the game still works, just without a leaderboard
     if (result.hist) showStanding(fresh);
-    $("lbh").hidden = false; $("name-form").hidden = false;
+    $("name-form").hidden = false;
     $("name").value = name;
-    renderLeaderboard();
   }
   $("name-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -243,7 +223,6 @@
     try { const r = await api("POST", { day: state.day, pid, name: n, rename: true }); if (r.me) result = r; }
     catch (ex) { if (!/^api \d+$/.test(ex.message)) { err(ex.message); return; } } // rejected by the server filter
     name = n; store.set("jb-name", n);
-    renderLeaderboard();
   });
   function countdown() {
     const el = $("countdown");
