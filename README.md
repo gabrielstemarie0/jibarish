@@ -37,3 +37,6 @@ Add words in `data.js` under `LEVELS` as `[answer, gibberish]` (`"a|b"` accepts 
 `functions/api/room.js` keeps each room as one JSON row in D1; browsers poll it about once a second.
 The server clock decides the points, so both players always see the same score.
 The guesser's browser checks the typed word against `data.js` (friendly, trust-based: fine for two friends, not for ranked play).
+
+## Only on The Daily Station
+Jibarish is a Daily Station original, played at `https://thedailystation.com/jibarish/`. The Station passes requests through with an `x-daily-station: 1` header, and `functions/_middleware.js` sends everyone else who opens this site's own address to the Station. The game's files use root paths (`/styles.css`, `/api/...`) that the Station's pass-through rewrites to `/jibarish/...`, so keep new links in that form.
