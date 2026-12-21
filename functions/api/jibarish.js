@@ -5,6 +5,7 @@
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const utcDay = (offset = 0) => new Date(Date.now() + offset * 864e5).toISOString().slice(0, 10);
 const cleanName = (s) => String(s ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 16);
+import { isBadName, NAME_ERROR } from "../../namefilter.js";
 const ROUNDS = 3;
 // Result graph: 12 buckets of 25 points across 0-300. Keep in sync with BUCKETS in daily/game.js.
 const BUCKETS = 12, MAXPTS = 300, WIDTH = MAXPTS / BUCKETS;
@@ -25,7 +26,8 @@ async function summary(db, day, pid) {
   const sim = simScores(day);
   const hist = Array.from({ length: BUCKETS }, (_, i) => h["b" + i]);
   for (const v of sim) hist[Math.min(BUCKETS - 1, Math.floor(v / WIDTH))]++;
-  const out = { day, total, top: results.map((r) => ({ name: r.name, pts: r.pts, ms: r.ms, you: r.pid === pid })), me: null, hist, max: MAXPTS };
+  const shown = (n) => (isBadName(n) ? "Player" : n); // hide any name saved before the filter existed
+  const out = { day, total, top: results.map((r) => ({ name: shown(r.name), pts: r.pts, ms: r.ms, you: r.pid === pid })), me: null, hist, max: MAXPTS };
   if (pid) {
     const mine = await db.prepare("SELECT name, pts, ms FROM jibarish_scores WHERE day = ? AND pid = ?").bind(day, pid).first();
     if (mine) {
@@ -35,7 +37,7 @@ async function summary(db, day, pid) {
       // beaten = share of everyone else (real players + the simulated ones) with a lower score; ties count half
       const below = lower + sim.filter((v) => v < mine.pts).length + 0.5 * (same + sim.filter((v) => v === mine.pts).length);
       const pool = total - 1 + SIM;
-      out.me = { name: mine.name, pts: mine.pts, ms: mine.ms, rank: ahead + 1, beaten: Math.min(99, Math.round((below / pool) * 100)) };
+      out.me = { name: shown(mine.name), pts: mine.pts, ms: mine.ms, rank: ahead + 1, beaten: Math.min(99, Math.round((below / pool) * 100)) };
     }
   }
   return out;
@@ -53,13 +55,16 @@ export async function onRequest({ request, env }) {
   if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
 
   let b; try { b = await request.json(); } catch { return json({ error: "bad json" }, 400); }
-  const day = b.day, name = cleanName(b.name) || "Player";
+  const day = b.day;
+  let name = cleanName(b.name) || "Player";
   if (!pidOk(b.pid)) return json({ error: "bad pid" }, 400);
   if (day !== utcDay() && day !== utcDay(-1)) return json({ error: "that day is closed" }, 400);
 
   if (b.rename) {
+    if (isBadName(name)) return json({ error: NAME_ERROR }, 400);
     await env.DB.prepare("UPDATE jibarish_scores SET name = ? WHERE day = ? AND pid = ?").bind(name, day, b.pid).run();
   } else {
+    if (isBadName(name)) name = "Player"; // a score is never lost over a bad name, it just goes in as "Player"
     const r = b.rounds;
     if (!Array.isArray(r) || r.length !== ROUNDS) return json({ error: "bad rounds" }, 400);
     let pts = 0, ms = 0;

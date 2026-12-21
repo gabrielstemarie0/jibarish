@@ -8,6 +8,7 @@
 //                {action:"start",code,pid}          host only, needs 2 players
 //                {action:"solve",code,pid,turn}     the guesser got it
 //                {action:"skip",code,pid,turn}      either player gives up on the card (0 points)
+import { isBadName, NAME_ERROR } from "../../namefilter.js";
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const LEVELS = ["easy", "medium", "hard"], TURNS = 6, GAP = 3500, LIMIT = 100000, ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const pidOk = (p) => typeof p === "string" && /^[0-9a-zA-Z-]{8,64}$/.test(p);
@@ -24,7 +25,7 @@ function tick(s, now) { // a card nobody solved in two minutes counts as skipped
 }
 function view(s, pid, now) {
   const you = s.players.findIndex((p) => p.pid === pid);
-  const out = { code: s.code, status: s.status, now, you, players: s.players.map((p) => ({ name: p.name })), turns: TURNS, turn: s.turn, results: s.results };
+  const out = { code: s.code, status: s.status, now, you, players: s.players.map((p) => ({ name: isBadName(p.name) ? "Player" : p.name })), turns: TURNS, turn: s.turn, results: s.results };
   if (s.status === "playing") {
     out.startsAt = s.startsAt; out.giver = s.turn % 2;
     if (you >= 0) out.card = s.cards[s.turn]; // trust-based: the guesser's browser checks the answer against data.js
@@ -71,6 +72,7 @@ export async function onRequest({ request, env }) {
   let b; try { b = await request.json(); } catch { return json({ error: "bad json" }, 400); }
   if (!pidOk(b.pid)) return json({ error: "bad pid" }, 400);
   const pid = b.pid, name = cleanName(b.name);
+  if ((b.action === "create" || b.action === "join") && isBadName(name)) return json({ error: NAME_ERROR }, 400);
 
   if (b.action === "create") {
     const ns = b.ns;

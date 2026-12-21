@@ -13,6 +13,7 @@
   // same browser id + name as the daily game
   let pid = store.get("jb-pid");
   if (!pid) { pid = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now().toString(16); store.set("jb-pid", pid); }
+  let nf = null; import("../namefilter.js").then((m) => { nf = m; }).catch(() => {}); // same name check the server uses
   let name = store.get("jb-name") || "";
   $("name").value = name;
 
@@ -32,6 +33,7 @@
   function myName() {
     name = $("name").value.trim().slice(0, 16);
     if (!name) { entryErr("Type your name first."); $("name").focus(); return null; }
+    if (nf && nf.isBadName(name)) { entryErr(nf.NAME_ERROR); $("name").focus(); return null; }
     store.set("jb-name", name); return name;
   }
   async function enter(v) {

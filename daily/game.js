@@ -38,9 +38,10 @@
   if (!pid) { pid = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now().toString(16); store.set("jb-pid", pid); }
   let name = store.get("jb-name") || "Player" + Math.floor(1000 + Math.random() * 9000);
   let result = null;
+  const filterReady = import("../namefilter.js").catch(() => null); // same name check the server uses
   async function api(method, body, query = "") {
     const res = await fetch("/api/jibarish" + query, { method, headers: body ? { "content-type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
-    if (!res.ok) throw new Error("api " + res.status);
+    if (!res.ok) { let m = "api " + res.status; try { m = (await res.json()).error || m; } catch {} throw new Error(m); }
     return res.json();
   }
   let timer = null, busy = false;
@@ -219,6 +220,8 @@
   }
   async function leaderboard() {
     const fresh = !state.submitted;
+    const nf = await filterReady;
+    if (nf && nf.isBadName(name)) { name = "Player" + Math.floor(1000 + Math.random() * 9000); store.set("jb-name", name); } // a name saved earlier that is no longer allowed
     try {
       result = state.submitted ? await api("GET", null, `?pid=${encodeURIComponent(pid)}`)
         : await api("POST", { day: state.day, pid, name, rounds: state.rounds.map((r) => ({ pts: r.pts, ms: Math.round(r.ms) })) });
@@ -232,9 +235,14 @@
   }
   $("name-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const err = (m) => { $("name-err").textContent = m || ""; };
     const n = $("name").value.trim().slice(0, 16); if (!n) return;
+    err("");
+    const nf = await filterReady;
+    if (nf && nf.isBadName(n)) { err(nf.NAME_ERROR); return; }
+    try { const r = await api("POST", { day: state.day, pid, name: n, rename: true }); if (r.me) result = r; }
+    catch (ex) { if (!/^api \d+$/.test(ex.message)) { err(ex.message); return; } } // rejected by the server filter
     name = n; store.set("jb-name", n);
-    try { const r = await api("POST", { day: state.day, pid, name, rename: true }); if (r.me) result = r; } catch {}
     renderLeaderboard();
   });
   function countdown() {

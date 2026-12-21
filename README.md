@@ -43,3 +43,6 @@ Jibarish is a Daily Station original, played at `https://thedailystation.com/jib
 
 ## Caching note
 The Station serves CSS and JS with a 4-hour cache, so browsers can keep an old `game.js` or `styles.css` after a deploy and break against the new HTML. Whenever you change `styles.css`, `data.js` or a `game.js`, bump the `?v=` number on those tags in `index.html`, `daily/index.html` and `room/index.html`.
+
+## Name filter
+`namefilter.js` blocks swear words and sneaky spellings of them in names ("a s s", "b-itch", "f.u.c.k", "$h!t", "fuuuck", look-alike letters) on the leaderboard and in friend rooms. The browser checks it when you press Save or Create/Join, and the server checks it again, so it can't be bypassed. Names saved before the filter existed show as "Player". To add or remove words, edit `STRONG` / `WEAK` at the top of the file and run `node scripts/check-names.js`, which tests both blocked and innocent names ("Cassie", "Hancock", "Dickens").
