@@ -7,7 +7,7 @@ Static site (plain HTML/CSS/JS, no build step) plus Cloudflare Pages Functions. 
 | Page | What it is |
 | --- | --- |
 | `/` | Menu |
-| `/daily/` | 3 cards a day, same for everyone (picked by UTC date), score out of 300, global leaderboard |
+| `/daily/` | 3 cards a day, same for everyone (picked by UTC date), score out of 300, your percentile and a run history |
 | `/room/` | Two players. Make a room, share the 4-letter code or invite link. 6 cards, alternating: one reads the gibberish out loud, the other types the word. Team score out of 600 |
 
 ## Difficulty

@@ -149,10 +149,9 @@
       const t = document.createElement("b"); t.className = "t"; t.textContent = x.pts;
       li.append(r, d, bar, t); ol.append(li);
     };
-    const SHOW = 5;
-    if (mineAt < SHOW) ranked.slice(0, SHOW).forEach(add);
-    else { ranked.slice(0, SHOW - 1).forEach(add); const gap = document.createElement("li"); gap.className = "gap"; gap.textContent = "···"; ol.append(gap); add(ranked[mineAt]); }
+    ranked.forEach(add); // every finished daily, best first
     $("runs-box").hidden = false;
+    const me = ol.querySelector("li.me"); if (me && ol.scrollHeight > ol.clientHeight) ol.scrollTop = Math.max(0, me.offsetTop - ol.offsetTop - 40); // long lists scroll to today
   }
 
   // ----- where you placed: score distribution of everyone who played today -----

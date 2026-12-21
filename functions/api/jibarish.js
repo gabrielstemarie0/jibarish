@@ -1,5 +1,5 @@
 // Jibarish leaderboard. Needs a Cloudflare D1 database bound as DB (schema: schema.sql).
-// GET  /api/jibarish?pid=...                 today's player count, score graph and (if pid has played) your result
+// GET  /api/jibarish?pid=...                 your result and score graph (only once pid has finished today's daily)
 // POST /api/jibarish {day,pid,name,rounds}   submit a score; rounds = [{pts,ms}] x3 (first one per player per day wins)
 // POST /api/jibarish {day,pid,name,rename:true} change your leaderboard name
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -30,26 +30,22 @@ function simScores(day) {
 // "You beat X%" is measured against the simulated players plus every real player who submitted BEFORE you.
 // Players who finish after you don't change your number, so it stays the same when you come back to it.
 async function summary(db, day, pid) {
-  const total = (await db.prepare("SELECT COUNT(*) AS c FROM jibarish_scores WHERE day = ?").bind(day).first()).c;
+  const mine = pid ? await db.prepare("SELECT name, pts, ms, created, rowid AS rid FROM jibarish_scores WHERE day = ? AND pid = ?").bind(day, pid).first() : null;
+  if (!mine) return { day, me: null }; // the graph and the percentage are only for players who have finished today's daily
   const sim = simScores(day);
-  const mine = pid ? await db.prepare("SELECT name, pts, ms, created FROM jibarish_scores WHERE day = ? AND pid = ?").bind(day, pid).first() : null;
-  // the graph shows the group you are compared with: simulated players + real players before you (everyone, if you haven't played)
-  const before = mine ? " AND created < " + Number(mine.created) : "";
-  const h = await db.prepare(`SELECT ${HIST_SQL} FROM jibarish_scores WHERE day = ?${before}`).bind(day).first();
+  // the group you are compared with: the simulated players + the real players who submitted before you (rowid breaks a same-millisecond tie)
+  const before = (cond = "1 = 1") => db.prepare(`SELECT COUNT(*) AS c FROM jibarish_scores WHERE day = ? AND (created < ? OR (created = ? AND rowid < ?)) AND ${cond}`);
+  const bind = (q, ...x) => q.bind(day, mine.created, mine.created, mine.rid, ...x);
+  const h = await db.prepare(`SELECT ${HIST_SQL} FROM jibarish_scores WHERE day = ? AND (created < ? OR (created = ? AND rowid < ?))`).bind(day, mine.created, mine.created, mine.rid).first();
   const hist = Array.from({ length: BUCKETS }, (_, i) => h["b" + i]);
   for (const v of sim) hist[Math.min(BUCKETS - 1, Math.floor(v / WIDTH))]++;
-  const out = { day, total, top: [], me: null, hist, max: MAXPTS };
-  if (mine) {
-    const q = (cond) => db.prepare(`SELECT COUNT(*) AS c FROM jibarish_scores WHERE day = ? AND created < ? AND ${cond}`);
-    const earlier = (await q("1 = 1").bind(day, mine.created).first()).c;
-    const lower = (await q("pts < ?").bind(day, mine.created, mine.pts).first()).c;
-    const same = (await q("pts = ?").bind(day, mine.created, mine.pts).first()).c;
-    // beaten = share of that group with a lower score; ties count half
-    const below = lower + sim.filter((v) => v < mine.pts).length + 0.5 * (same + sim.filter((v) => v === mine.pts).length);
-    const shownName = isBadName(mine.name) ? "Player" : mine.name; // hide any name saved before the filter existed
-    out.me = { name: shownName, pts: mine.pts, ms: mine.ms, beaten: Math.min(99, Math.round((below / (earlier + SIM)) * 100)) };
-  }
-  return out;
+  const earlier = (await bind(before()).first()).c;
+  const lower = (await bind(before("pts < ?"), mine.pts).first()).c;
+  const same = (await bind(before("pts = ?"), mine.pts).first()).c;
+  // beaten = share of that group with a lower score; a tie counts half; never more than 99%
+  const below = lower + sim.filter((v) => v < mine.pts).length + 0.5 * (same + sim.filter((v) => v === mine.pts).length);
+  const shownName = isBadName(mine.name) ? "Player" : mine.name; // hide any name saved before the filter existed
+  return { day, hist, max: MAXPTS, me: { name: shownName, pts: mine.pts, ms: mine.ms, beaten: Math.min(99, Math.round((below / (earlier + SIM)) * 100)) } };
 }
 
 export async function onRequest({ request, env }) {
