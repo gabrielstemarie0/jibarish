@@ -1,9 +1,12 @@
 // Word-list checker. Run: node scripts/check-words.js
 // Exits 1 if any word breaks the rules for its level, so a "too easy" card can't slip in.
 //
-// MEDIUM = wrong breaks. The gibberish must NOT be the answer with the spaces moved
-// ("Mong Goose" for mongoose). It has to be respelled so that the letters change, the
-// word breaks fall in the wrong places, and the answer can't be read straight off the card.
+// The three levels get more gibberish each round, measured on how the card SOUNDS read out loud (scripts/sound.js):
+// EASY   = syllable by syllable, a giveaway when said aloud.
+// MEDIUM = wrong breaks AND wrong sounds. Moving the spaces ("Mong Goose" for mongoose) sounds exactly like the word, so it fails:
+//          the consonants have to change too, so that read aloud it is not essentially the answer.
+// HARD   = scrambled chunks that are also respelled. Two chunks in a row must not already spell a piece of the answer, and
+//          it is not just the answer's own sounds shuffled.
 const fs = require("fs");
 const path = require("path");
 eval(fs.readFileSync(path.join(__dirname, "..", "data.js"), "utf8") + ";globalThis.LEVELS_=LEVELS");
@@ -12,6 +15,8 @@ let LEVELS = globalThis.LEVELS_;
 // (candidates.json is a list of [answer, gibberish] pairs.)
 const mi = process.argv.indexOf("--medium");
 if (mi > -1) LEVELS = { medium: JSON.parse(fs.readFileSync(process.argv[mi + 1], "utf8")) };
+const li = process.argv.indexOf("--level");   // node scripts/check-words.js --level hard candidates.json
+if (li > -1) LEVELS = { [process.argv[li + 1]]: JSON.parse(fs.readFileSync(process.argv[li + 2], "utf8")) };
 
 const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
 function lev(a, b) {
@@ -36,6 +41,15 @@ function longestCommon(a, b) { // longest shared run of letters
 }
 
 // Medium thresholds (tune here, applies to every medium word).
+const { spokenDiff, bagDiff, leaks } = require("./sound.js");
+const SOUND = {
+  easyMax: 0.5,     // easy: read aloud it stays close to the word
+  mediumMin: 0.3,   // medium: at least this share of the consonant sounds differ from the answer when read aloud...
+  mediumMax: 0.85,  // ...but it is still the same word in disguise
+  hardMinOrder: 0.5, // hard: in the order printed, at least this share of the sounds are out of place
+  hardMinBag: 0.25,  // hard: ...and even unscrambled it is respelled, not just the answer's own sounds
+  hardMinChunks: 4,
+};
 const MEDIUM = {
   minEdits: 3,        // letters that must change vs. the answer (ignoring spaces)
   minEditRatio: 0.3,  // ...and at least this fraction of the longer string
@@ -63,6 +77,20 @@ for (const [level, list] of Object.entries(LEVELS)) {
         if (run > MEDIUM.maxRun) fail(`copies ${run} letters in a row from the answer (max ${MEDIUM.maxRun}), so it's readable at a glance`);
       }
       if (gib.trim().split(/\s+/).length < MEDIUM.minChunks) fail("needs at least 2 chunks");
+      const sd = Math.max(...ans.map((x, i) => spokenDiff(answer.split("|")[i], gib)));
+      if (sd < SOUND.mediumMin) fail(`reads out loud almost exactly like the answer (sound difference ${sd.toFixed(2)}, needs ${SOUND.mediumMin}+). Change the consonants, not only the breaks`);
+      else if (sd > SOUND.mediumMax) fail(`too far from the answer's sounds (${sd.toFixed(2)}, max ${SOUND.mediumMax})`);
+    }
+    if (level === "easy") {
+      const sd = spokenDiff(answer.split("|")[0], gib);
+      if (sd > SOUND.easyMax) fail(`easy card sounds too different from the answer (${sd.toFixed(2)}, max ${SOUND.easyMax})`);
+    }
+    if (level === "hard") {
+      const a0 = answer.split("|")[0], ch = gib.trim().split(/\s+/);
+      if (ch.length < SOUND.hardMinChunks) fail(`needs at least ${SOUND.hardMinChunks} chunks`);
+      if (spokenDiff(a0, gib) < SOUND.hardMinOrder) fail(`chunks are still nearly in the right order (${spokenDiff(a0, gib).toFixed(2)}, needs ${SOUND.hardMinOrder}+)`);
+      if (bagDiff(a0, gib) < SOUND.hardMinBag) fail(`only scrambled, not respelled (${bagDiff(a0, gib).toFixed(2)}, needs ${SOUND.hardMinBag}+)`);
+      const lk = leaks(a0, gib); if (lk) fail(`"${lk}" in a row already spells out part of the answer`);
     }
   }
 }

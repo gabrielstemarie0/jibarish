@@ -17,9 +17,22 @@
   }
   // three cards that get harder: the first is easy, the second medium, the last hard
   const ORDER = ["easy", "medium", "hard"];
+  // No repeats: each level has a fixed shuffled order of all its words, one word per day. Only when every word has been used does a new shuffle start.
+  // shortcut: adding or removing words reshuffles the order from then on, so a few early repeats are possible right after a word-list edit.
+  const EPOCH = Date.UTC(2026, 0, 1) / 864e5;
+  function orderFor(lv, cycle) {
+    const n = LEVELS[lv].length, shuffle = (c) => {
+      const o = Array.from({ length: n }, (_, i) => i), r = rngFor("jibarish-order-" + lv + "-" + c);
+      for (let i = n - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
+      return o;
+    }, o = shuffle(cycle);
+    if (cycle > 0 && n > 2 && shuffle(cycle - 1)[n - 1] === o[0]) [o[0], o[1]] = [o[1], o[0]];   // the new cycle never starts with the word that just ended the last one
+    return o;
+  }
   function pickCards(day) {
+    const dayNo = Math.max(0, Math.floor(Date.parse(day + "T00:00:00Z") / 864e5) - EPOCH);
     return ORDER.map((lv) => {
-      const words = LEVELS[lv], r = rngFor("jibarish-" + lv + "-" + day), [a, gib] = words[Math.floor(r() * words.length)], accept = a.split("|");
+      const n = LEVELS[lv].length, [a, gib] = LEVELS[lv][orderFor(lv, Math.floor(dayNo / n))[dayNo % n]], accept = a.split("|");
       return { level: lv, answer: accept[0], accept, gib };
     });
   }

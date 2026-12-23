@@ -17,13 +17,20 @@ Every game ramps up, with no level to pick.
 
 Points per card: easy 10, medium 30, hard 60 (`CARD_MAX` in `data.js`), losing 1 per second, so a card ends when its points hit 0. The daily server checks each card against this.
 
-- **Easy:** syllable by syllable ("Hell Ick Op Ter" = helicopter)
-- **Medium:** wrong breaks. The word breaks fall in the wrong places, like "Eye Scream" ("Wok Am Ohl Ee" = guacamole). Say it fast and the word comes back.
-- **Hard:** scrambled. The sounds are jumbled into a different order for every word (no rule like "reverse it" to learn), so "Lee Poh Un Nuh" has to be rearranged into "Nuh Poh Lee Un" = napoleon. In a room the reader reads it out as written and the guesser unjumbles it in their head. Hard words always have at least 4 chunks.
+- **Easy:** syllable by syllable ("Hell Ick Op Ter" = helicopter). Read aloud it is almost the word.
+- **Medium:** wrong breaks and wrong sounds. Read aloud it must NOT be essentially the word: the consonants change too, with decoy words ("Quack Ah Mow Dee" = guacamole, "Mum Kooss" = mongoose). Moving a space ("Mong Goose") sounds identical, so it fails.
+- **Hard:** at least 4 chunks, jumbled into a different order for every word and respelled with off sounds, so no two chunks in a row already spell part of the answer ("Eat Bomb Rain Pig" = pomegranate).
+
+How it is measured: `scripts/sound.js` keeps the consonant skeleton of a spelling (vowels, w, y, h dropped, ph=f, soft c=s, doubles collapsed). `spokenDiff` is the share of consonant sounds that differ in the printed order, `bagDiff` the share that differ ignoring order, `leaks` finds two or three chunks in a row that already spell the answer. The limits live at the top of `scripts/check-words.js` (`SOUND`).
+
+## No repeats
+- **Daily:** each level has a fixed shuffled order of all its words, one word per day, so a word is never used again until every word of that level has been used. Then a new shuffle starts (and never opens with the word that ended the last one). Adding or removing words reshuffles from then on.
+- **Friends rooms:** every room keeps its own shuffled deck per level, dealt a few words per game and across rematches. When a deck runs out it is reshuffled (the cards still in that game are never repeated).
+- `node scripts/check-decks.js` tests both.
 
 Every answer is one short thing (a food, object, place, person or animal) of one or two words.
 
-Add words in `data.js` under `LEVELS` as `[answer, gibberish]` (`"a|b"` accepts two spellings). **Medium words must be respelled, not just re-spaced.** "Mong Goose" for mongoose is the answer with a space moved, which is far too easy. Run `node scripts/check-words.js` after adding words: it fails any Medium card that has the same letters as the answer, changes fewer than 3 letters (30%), or copies 5+ letters in a row from it. (To try candidates first: `node scripts/check-words.js --medium candidates.json`.) For Hard, write the chunks already jumbled (at least 4 chunks, never just reversed or rotated). The daily uses one word per level per day. Each level has well over 100 words (118 easy, 129 medium, 112 hard), so the daily takes months to repeat.
+Add words in `data.js` under `LEVELS` as `[answer, gibberish]` (`"a|b"` accepts two spellings). Run `node scripts/check-words.js` after adding words: it checks every level against the sound rules above and fails duplicates and answers longer than 2 words. To try candidates first: `node scripts/check-words.js --level medium candidates.json` (a list of `[answer, gibberish]` pairs). Answers must be unique across all three levels.
 
 ## Setup (Cloudflare Pages)
 - Framework preset: None, build command: empty, build output directory: `/`

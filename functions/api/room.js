@@ -49,14 +49,21 @@ function view(s, pid, now) {
   if (s.status === "done") out.seq = s.seq;
   return out;
 }
-function pickCards(ns, players) { // one different word per player from each level, in turn order; a card is an index into that level's list
-  const cards = [], buf = new Uint32Array(1);
-  for (const n of ns) {
-    const used = new Set();
-    while (used.size < players) { crypto.getRandomValues(buf); used.add(buf[0] % n); }
-    cards.push(...used);
-  }
-  return cards;
+// Words come off a shuffled deck per level that lives as long as the room: nothing repeats (also across rematches) until every word of a level
+// has been dealt, then that level is reshuffled. A card is an index into the level's list in data.js.
+function shuffled(n, skip) {
+  const o = [], buf = new Uint32Array(1);
+  for (let i = 0; i < n; i++) if (!skip.has(i)) o.push(i);
+  for (let i = o.length - 1; i > 0; i--) { crypto.getRandomValues(buf); const j = buf[0] % (i + 1); [o[i], o[j]] = [o[j], o[i]]; }
+  return o;
+}
+function pickCards(s, players) { // players words from each level, in turn order
+  if (!s.deck) s.deck = s.ns.map((n) => shuffled(n, new Set()));
+  return s.ns.flatMap((n, lv) => {
+    const take = s.deck[lv].splice(0, players);
+    if (take.length < players) { s.deck[lv] = shuffled(n, new Set(take)); take.push(...s.deck[lv].splice(0, players - take.length)); }   // deck ran out: reshuffle without repeating inside this game
+    return take;
+  });
 }
 function begin(s, now, mode, teams) { // (re)start the game with the players in the room
   const n = s.players.length;
@@ -66,7 +73,7 @@ function begin(s, now, mode, teams) { // (re)start the game with the players in 
   // turn order: [reader, typist] per card. Each level, every player types once. With teams, one team goes through its pairs, then the next team does.
   const groups = s.teams ? [...new Set(s.teams)].sort().map((x) => s.teams.flatMap((y, i) => (y === x ? [i] : []))) : [s.players.map((_, i) => i)];
   s.seq = [0, 1, 2].flatMap(() => groups.flatMap((m) => m.map((p, j) => [p, m[(j + 1) % m.length]])));
-  s.building = false; s.cards = pickCards(s.ns, n); s.turns = 3 * n; s.results = []; s.turn = 0; s.status = "playing"; s.startsAt = now + START_GAP;
+  s.building = false; s.cards = pickCards(s, n); s.turns = 3 * n; s.results = []; s.turn = 0; s.status = "playing"; s.startsAt = now + START_GAP;
 }
 // read-modify-write with an optimistic version check, so two players acting at once can't clobber each other
 async function mutate(db, code, fn) {
