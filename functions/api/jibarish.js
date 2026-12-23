@@ -13,19 +13,17 @@ const MAXES = [10, 30, 60]; // easy, medium, hard: the three daily cards in orde
 const HIST_SQL = Array.from({ length: BUCKETS }, (_, i) => `COALESCE(SUM(pts >= ${i * WIDTH}${i + 1 < BUCKETS ? ` AND pts < ${(i + 1) * WIDTH}` : ""}), 0) AS b${i}`).join(", ");
 // 30 simulated players per day (same for everyone). They are the base of the percentile, so
 // "you beat X%" means something from the first real player on. Same idea as Equationle's bots.
-// Each bot plays the three cards the way real players do: Easy is a giveaway (85% or more of its 10),
-// Medium almost always lands 50% or more of its 30, and Hard can go anywhere (a skip is 0). So the
-// lowest a bot can total is about 9 + 15 + 0.
-const SIM = 30;
+// Each bot plays the three cards the way real players do, within what is humanly possible (nobody
+// answers in under a second): Easy 2-9 of 10, Medium 8-28 of 30, Hard 0-53 of 60 (0 is a skip).
+// So a bot totals 10 to 90. The shape of the crowd changes every day: each day picks its own skew per card.
+const SIM = 30, RANGE = { easy: [2, 9], medium: [8, 28], hard: [0, 53] };
 function simScores(day) {
   let a = 2166136261; for (const ch of "jibarish-sim-" + day) { a ^= ch.charCodeAt(0); a = Math.imul(a, 16777619); } a >>>= 0;
   const r = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  return Array.from({ length: SIM }, () => {
-    const easy = Math.round(0.1 * (100 - Math.round(3 + 12 * r() ** 1.6)));           // 9-10, most people are quick
-    const medium = Math.round(0.3 * (100 - Math.round(6 + 44 * r() ** 1.3)));         // 15-28
-    const hard = r() < 0.15 ? 0 : Math.round(0.6 * Math.max(0, 100 - Math.round(15 + 85 * r() ** 0.7))); // 0-51, some skip it
-    return easy + medium + hard;
-  });
+  const skew = { easy: 0.4 + 1.8 * r(), medium: 0.4 + 1.8 * r(), hard: 0.4 + 1.8 * r() }; // <1 leans high, >1 leans low
+  const skip = 0.25 * r();                                                                   // share of bots that skip the hard card
+  const pick = (lv) => { const [lo, hi] = RANGE[lv]; return lo + Math.round((hi - lo) * r() ** skew[lv]); };
+  return Array.from({ length: SIM }, () => pick("easy") + pick("medium") + (r() < skip ? 0 : pick("hard")));
 }
 
 // "You beat X%" is measured against the simulated players plus every real player who submitted BEFORE you.
@@ -43,10 +41,10 @@ async function summary(db, day, pid) {
   const earlier = (await bind(before()).first()).c;
   const lower = (await bind(before("pts < ?"), mine.pts).first()).c;
   const same = (await bind(before("pts = ?"), mine.pts).first()).c;
-  // beaten = share of that group with a lower score; a tie counts half; never more than 99%
+  // beaten = share of that group with a lower score; a tie counts half; always between 5% and 98%
   const below = lower + sim.filter((v) => v < mine.pts).length + 0.5 * (same + sim.filter((v) => v === mine.pts).length);
   const shownName = isBadName(mine.name) ? "Player" : mine.name; // hide any name saved before the filter existed
-  return { day, hist, max: MAXPTS, me: { name: shownName, pts: mine.pts, ms: mine.ms, beaten: Math.min(99, Math.round((below / (earlier + SIM)) * 100)) } };
+  return { day, hist, max: MAXPTS, me: { name: shownName, pts: mine.pts, ms: mine.ms, beaten: Math.max(5, Math.min(98, Math.round((below / (earlier + SIM)) * 100))) } };
 }
 
 export async function onRequest({ request, env }) {
