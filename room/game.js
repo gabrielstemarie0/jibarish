@@ -28,7 +28,7 @@
     return data;
   }
   const act = (action, extra = {}) => api("POST", { action, code, pid, name, ...extra });
-  const section = (id) => { for (const s of ["entry", "lobby", "teams", "game", "end"]) $(s).hidden = s !== id; $("goback").hidden = id !== "lobby"; if (id !== "lobby") $("mode").hidden = true; if (id !== "end") $("again-pop").hidden = true; };
+  const section = (id) => { for (const s of ["entry", "lobby", "cooking", "teams", "game", "end"]) $(s).hidden = s !== id; $("goback").hidden = id !== "lobby"; if (id !== "lobby") $("mode").hidden = true; if (id !== "end") $("again-pop").hidden = true; };
   // Leaving from the lobby forgets the room, so coming back shows create/join, not the old code.
   $("goback").addEventListener("click", (e) => { e.preventDefault(); leave(""); });
   document.querySelector(".back").addEventListener("click", () => { if (!$("lobby").hidden || !$("end").hidden) store.del("jb-room"); });
@@ -79,14 +79,16 @@
   $("m-together").addEventListener("click", () => { $("mode").hidden = true; startGame({ mode: "together" }); });
   $("m-vs").addEventListener("click", () => {
     $("mode").hidden = true;
-    if (view.players.length > 2) { building = true; teamCount = 2; teamOf = view.players.map((_, i) => i % 2); picked = null; $("teams-err").textContent = ""; paint(); }  // 3+ players: set up teams first
-    else startGame({ mode: "vs" });
+    if (view.players.length >= 4) { building = true; teamCount = 2; teamOf = view.players.map((_, i) => i % 2); picked = null; $("teams-err").textContent = ""; act("building", { on: true }).catch(() => {}); paint(); }  // 4+ players can make teams of 2+
+    else startGame({ mode: "vs" });                           // 2-3 players can't make two teams of 2, so everyone plays alone
   });
   $("teams-solo").addEventListener("click", () => startGame({ mode: "vs" }));
-  $("teams-back").addEventListener("click", () => { building = false; paint(); });
+  $("teams-back").addEventListener("click", () => { building = false; act("building", { on: false }).catch(() => {}); paint(); });
   $("teams-go").addEventListener("click", () => {
-    const used = new Set(teamOf.slice(0, view.players.length));
-    if (used.size < 2) { $("teams-err").textContent = "Put players on at least two teams."; return; }
+    for (let t = 0; t < teamCount; t++) {
+      const c = teamOf.filter((x) => x === t).length;
+      if (c < 2 || c > 8) { $("teams-err").textContent = `The ${TEAM_NAMES[t]} team has ${c} player${c === 1 ? "" : "s"}. Every team needs 2 to 8 players.`; return; }
+    }
     startGame({ mode: "vs", teams: teamOf.slice(0, view.players.length) });
   });
 
@@ -106,7 +108,10 @@
     }
     if (teamCount < 5) { const add = document.createElement("div"); add.className = "tcol add"; add.dataset.add = "1"; add.textContent = "+"; add.setAttribute("role", "button"); add.setAttribute("aria-label", "Add a team"); host.append(add); }
   }
-  const moveTo = (i, t) => { teamOf[i] = t; picked = null; renderTeams(); };
+  const moveTo = (i, t) => {
+    if (teamOf[i] !== t && teamOf.filter((x) => x === t).length >= 8) { $("teams-err").textContent = "A team can have at most 8 players."; picked = null; renderTeams(); return; }
+    $("teams-err").textContent = ""; teamOf[i] = t; picked = null; renderTeams();
+  };
   let drag = null;
   const colAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest(".tcol:not(.add)"); };
   $("team-cols").addEventListener("pointerdown", (e) => {
@@ -134,7 +139,11 @@
   $("team-cols").addEventListener("pointercancel", (e) => endDrag(e, true));
   $("team-cols").addEventListener("click", (e) => {
     if (e.target.closest(".chip")) return;
-    const add = e.target.closest(".tcol.add"); if (add) { if (teamCount < 5) { teamCount++; renderTeams(); } return; }
+    const add = e.target.closest(".tcol.add"); if (add) {
+      const most = Math.min(5, Math.floor(view.players.length / 2));   // every team needs at least 2 players
+      if (teamCount >= most) { $("teams-err").textContent = `You can't add another team: every team needs at least 2 players, so ${view.players.length} players can make at most ${most} teams.`; return; }
+      $("teams-err").textContent = ""; teamCount++; renderTeams(); return;
+    }
     const col = e.target.closest(".tcol"); if (col && picked !== null) moveTo(picked, +col.dataset.t);
   });
 
@@ -181,6 +190,7 @@
     paintGame(v);
   }
   function paintLobby(v) {
+    if (v.building && v.you !== 0) { section("cooking"); return; }   // the host is on the team page
     if (building && v.you === 0) {                           // the host is dragging players into teams
       section("teams");
       while (teamOf.length < v.players.length) { const c = Array.from({ length: teamCount }, (_, t) => teamOf.filter((x) => x === t).length); teamOf.push(c.indexOf(Math.min(...c))); renderTeams(); }
@@ -201,6 +211,13 @@
   function resultLine(r, i, n) {
     const w = wordOf(r.card, i, n);
     return r.skipped ? `It was “${w.answer}”` : `✓ ${w.answer}  +${r.pts}`;
+  }
+  // how many cards until this player reads or types again (0 = it's their card now)
+  function waitText(v) {
+    const n = v.players.length, me = v.you;
+    if (v.giver === me || v.typist === me) return "";
+    for (let t = v.turn + 1; t < v.turns; t++) if (t % n === me || (t + 1) % n === me) return t - v.turn === 1 ? "You're next" : `You're on in ${t - v.turn}`;
+    return "You're done. Enjoy the show.";
   }
   function paintGame(v) {
     section("game");
@@ -223,6 +240,7 @@
       } else { $("pts").textContent = Math.max(1, Math.ceil((v.startsAt - now) / 1000)); $("cap").textContent = ""; }
       $("pts").className = "pts count";
       $("role").textContent = giving ? `Next: you read the card to ${typist}` : typing ? `Next: ${giver} reads, you type` : `Next: ${giver} reads to ${typist}`;
+      if (v.turn > 0) $("cap").textContent = waitText(v);
       $("gib").textContent = ""; $("answer-form").hidden = true; $("skip").hidden = true;
       $("reveal").textContent = v.results.length ? resultLine(v.results[v.results.length - 1], v.results.length - 1, n) : "";
       key = "";
@@ -241,7 +259,7 @@
       $("gib").textContent = "🎧"; $("answer-form").hidden = false;
       if (key !== v.turn + "-on") { const inp = $("answer"); inp.value = ""; inp.disabled = false; inp.focus(); }
     } else {                                                  // someone else's card: listen in
-      $("role").textContent = `${giver} is reading to ${typist}. Hang tight, your turn is coming.`;
+      $("role").textContent = `${giver} is reading to ${typist}. Hang tight!`; $("cap").textContent = waitText(v);
       $("gib").textContent = "👂"; $("answer-form").hidden = true;
     }
     key = v.turn + "-on";

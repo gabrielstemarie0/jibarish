@@ -244,3 +244,5 @@ button.again{cursor:pointer;font-size:1rem}
 .vs.rows{padding:12px 10px 4px}
 .vs.rows .vs-side.won .vs-score{transform:none}
 .vs.rows .vs-side.won .vs-bar{outline-width:4px;outline-offset:1px}
+.cook{font-size:5rem;line-height:1}
+.cap{color:#000}

@@ -8,7 +8,8 @@
 // Difficulty ramps up: the first round of cards is easy, the second medium, the third hard.
 //                {action:"join",code,pid,name}
 //                {action:"start",code,pid,mode,teams} host only, needs 2+ players. mode = "together" or "vs". teams (vs with 3+ players, optional):
-//                                                   one team number 0-4 per player, in join order; leave it out and everyone plays alone
+//                                                   one team number 0-4 per player, in join order, every team 2-8 players; leave it out and everyone plays alone
+//                {action:"building",code,pid,on}    host only: tell the others the team page is open (on) or closed
 //                {action:"rematch",code,pid,mode}   any player, once the game is done: new cards, same players (and same teams)
 //                {action:"solve",code,pid,turn}     the guesser got it
 //                {action:"skip",code,pid,turn}      either player gives up on the card (0 points)
@@ -19,7 +20,12 @@ const pidOk = (p) => typeof p === "string" && /^[0-9a-zA-Z-]{8,64}$/.test(p);
 const cleanName = (s) => String(s ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 16) || "Player";
 const codeOk = (c) => typeof c === "string" && /^[A-Z]{4}$/.test(c);
 const nsOk = (ns) => Array.isArray(ns) && ns.length === 3 && ns.every((n) => Number.isInteger(n) && n >= MAXSEATS && n <= 5000);
-const teamsOk = (t, n) => Array.isArray(t) && t.length === n && t.every((x) => Number.isInteger(x) && x >= 0 && x <= 4) && new Set(t).size >= 2;
+// teams: a number 0-4 per player; at least two teams, each with 2 to 8 players
+const teamsOk = (t, n) => {
+  if (!Array.isArray(t) || t.length !== n || !t.every((x) => Number.isInteger(x) && x >= 0 && x <= 4)) return false;
+  const sizes = Object.values(t.reduce((c, x) => ({ ...c, [x]: (c[x] || 0) + 1 }), {}));
+  return sizes.length >= 2 && sizes.every((k) => k >= 2 && k <= 8);
+};
 const turnsOf = (s) => s.turns || 6;
 const err = (error, status = 400) => ({ err: { error, status } });
 
@@ -33,7 +39,7 @@ function tick(s, now) { // a card nobody solved in two minutes counts as skipped
 function view(s, pid, now) {
   const you = s.players.findIndex((p) => p.pid === pid);
   const n = s.players.length;
-  const out = { code: s.code, status: s.status, mode: s.mode || "together", size: s.size || 2, teamed: !!s.teams, now, you,
+  const out = { code: s.code, status: s.status, mode: s.mode || "together", size: s.size || 2, building: !!s.building, teamed: !!s.teams, now, you,
     players: s.players.map((p, i) => ({ name: isBadName(p.name) ? "Player" : p.name, ...(s.teams ? { team: s.teams[i] } : {}) })), turns: turnsOf(s), turn: s.turn, results: s.results };
   if (s.status === "playing") {
     out.startsAt = s.startsAt; out.giver = s.turn % n; out.typist = (s.turn + 1) % n;
@@ -55,7 +61,7 @@ function begin(s, now, mode, teams) { // (re)start the game with the players in 
   s.mode = mode === "vs" ? "vs" : "together";
   if (s.mode === "vs" && n > 2 && teamsOk(teams, n)) s.prefTeams = teams;   // remembered for rematches
   s.teams = s.mode === "vs" && n > 2 ? s.prefTeams || null : null;
-  s.cards = pickCards(s.ns, n); s.turns = 3 * n; s.results = []; s.turn = 0; s.status = "playing"; s.startsAt = now + START_GAP;
+  s.building = false; s.cards = pickCards(s.ns, n); s.turns = 3 * n; s.results = []; s.turn = 0; s.status = "playing"; s.startsAt = now + START_GAP;
 }
 // read-modify-write with an optimistic version check, so two players acting at once can't clobber each other
 async function mutate(db, code, fn) {
@@ -117,7 +123,12 @@ export async function onRequest({ request, env }) {
       case "start":
         if (me !== 0) return err("only the host can start", 403);
         if (s.players.length < 2) return err("waiting for a friend", 409);
+        if (b.mode === "vs" && b.teams !== undefined && !teamsOk(b.teams, s.players.length)) return err("every team needs 2 to 8 players");
         if (s.status === "lobby") begin(s, now, b.mode, b.teams);
+        return null;
+      case "building":                                          // the host is on the team page: everyone else sees "the host is cookin'"
+        if (me !== 0) return err("only the host can do that", 403);
+        if (s.status === "lobby") s.building = !!b.on;
         return null;
       case "rematch":
         if (me < 0) return err("not in this room", 403);
