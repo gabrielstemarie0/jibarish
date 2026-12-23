@@ -1,48 +1,61 @@
 // Jibarish multiplayer rooms. Needs the same D1 database bound as DB (schema: schema.sql, table "rooms").
-// Two players per room. Six turns, alternating: the clue-giver reads the gibberish out loud, the other player types the word.
+// 2 to 10 players per room, sitting in a circle. Each card, one player reads the gibberish out loud and the player after them
+// (their "next" in the circle) types the word. There are 3 x players cards: everyone types one easy, one medium and one hard card.
 // Points are the same as the daily game (easy 10, medium 30, hard 60, falling evenly to 0 over 100 s), measured on the server clock.
 // Mode "together": both players share one team score. Mode "vs": the player who typed the word keeps the points.
 // GET  /api/room?code=ABCD&pid=...                  current room state (polled about once a second)
-// POST /api/room {action:"create",pid,name,ns}      ns = number of words in each level of data.js: [easy, medium, hard]
-// Difficulty ramps up: cards 1-2 easy, 3-4 medium, 5-6 hard. Players alternate, so each one reads a card of every level.
+// POST /api/room {action:"create",pid,name,ns,size} ns = number of words in each level of data.js: [easy, medium, hard]; size = 2..10 seats
+// Difficulty ramps up: the first round of cards is easy, the second medium, the third hard.
 //                {action:"join",code,pid,name}
-//                {action:"start",code,pid,mode}     host only, needs 2 players. mode = "together" or "vs"
-//                {action:"rematch",code,pid,mode,ns} either player, once the game is done: new cards, same two players
+//                {action:"start",code,pid,mode,teams} host only, needs 2+ players. mode = "together" or "vs". teams (vs with 3+ players, optional):
+//                                                   one team number 0-4 per player, in join order; leave it out and everyone plays alone
+//                {action:"rematch",code,pid,mode}   any player, once the game is done: new cards, same players (and same teams)
 //                {action:"solve",code,pid,turn}     the guesser got it
 //                {action:"skip",code,pid,turn}      either player gives up on the card (0 points)
 import { isBadName, NAME_ERROR } from "../../namefilter.js";
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-const LEVELS = ["easy", "medium", "hard"], TURNS = 6, GAP = 3500, START_GAP = 4000, LIMIT = 100000, MAXES = [10, 30, 60], ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const LEVELS = ["easy", "medium", "hard"], MAXSEATS = 10, GAP = 3500, START_GAP = 4000, LIMIT = 100000, MAXES = [10, 30, 60], ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const pidOk = (p) => typeof p === "string" && /^[0-9a-zA-Z-]{8,64}$/.test(p);
 const cleanName = (s) => String(s ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 16) || "Player";
 const codeOk = (c) => typeof c === "string" && /^[A-Z]{4}$/.test(c);
-const nsOk = (ns) => Array.isArray(ns) && ns.length === 3 && ns.every((n) => Number.isInteger(n) && n >= 2 && n <= 5000);
+const nsOk = (ns) => Array.isArray(ns) && ns.length === 3 && ns.every((n) => Number.isInteger(n) && n >= MAXSEATS && n <= 5000);
+const teamsOk = (t, n) => Array.isArray(t) && t.length === n && t.every((x) => Number.isInteger(x) && x >= 0 && x <= 4) && new Set(t).size >= 2;
+const turnsOf = (s) => s.turns || 6;
 const err = (error, status = 400) => ({ err: { error, status } });
 
 function advance(s, now, result) {
   s.results.push(result); s.turn++;
-  if (s.turn >= TURNS) s.status = "done"; else s.startsAt = now + GAP;
+  if (s.turn >= turnsOf(s)) s.status = "done"; else s.startsAt = now + GAP;
 }
 function tick(s, now) { // a card nobody solved in two minutes counts as skipped
   if (s.status === "playing" && now >= s.startsAt + LIMIT) advance(s, now, { card: s.cards[s.turn], pts: 0, ms: LIMIT, skipped: true });
 }
 function view(s, pid, now) {
   const you = s.players.findIndex((p) => p.pid === pid);
-  const out = { code: s.code, status: s.status, mode: s.mode || "together", now, you, players: s.players.map((p) => ({ name: isBadName(p.name) ? "Player" : p.name })), turns: TURNS, turn: s.turn, results: s.results };
+  const n = s.players.length;
+  const out = { code: s.code, status: s.status, mode: s.mode || "together", size: s.size || 2, teamed: !!s.teams, now, you,
+    players: s.players.map((p, i) => ({ name: isBadName(p.name) ? "Player" : p.name, ...(s.teams ? { team: s.teams[i] } : {}) })), turns: turnsOf(s), turn: s.turn, results: s.results };
   if (s.status === "playing") {
-    out.startsAt = s.startsAt; out.giver = s.turn % 2;
-    if (you >= 0) out.card = s.cards[s.turn]; // trust-based: the guesser's browser checks the answer against data.js
+    out.startsAt = s.startsAt; out.giver = s.turn % n; out.typist = (s.turn + 1) % n;
+    if (you === out.giver || you === out.typist) out.card = s.cards[s.turn]; // trust-based: the typist's browser checks the answer against data.js
   }
   return out;
 }
-function pickCards(ns) { // two different words from each level; a card is an index into that level's list
-  const cards = [], buf = new Uint32Array(2);
+function pickCards(ns, players) { // one different word per player from each level, in turn order; a card is an index into that level's list
+  const cards = [], buf = new Uint32Array(1);
   for (const n of ns) {
-    crypto.getRandomValues(buf);
-    const a = buf[0] % n; let b = buf[1] % (n - 1); if (b >= a) b++;
-    cards.push(a, b);
+    const used = new Set();
+    while (used.size < players) { crypto.getRandomValues(buf); used.add(buf[0] % n); }
+    cards.push(...used);
   }
   return cards;
+}
+function begin(s, now, mode, teams) { // (re)start the game with the players in the room
+  const n = s.players.length;
+  s.mode = mode === "vs" ? "vs" : "together";
+  if (s.mode === "vs" && n > 2 && teamsOk(teams, n)) s.prefTeams = teams;   // remembered for rematches
+  s.teams = s.mode === "vs" && n > 2 ? s.prefTeams || null : null;
+  s.cards = pickCards(s.ns, n); s.turns = 3 * n; s.results = []; s.turn = 0; s.status = "playing"; s.startsAt = now + START_GAP;
 }
 // read-modify-write with an optimistic version check, so two players acting at once can't clobber each other
 async function mutate(db, code, fn) {
@@ -78,12 +91,13 @@ export async function onRequest({ request, env }) {
   if ((b.action === "create" || b.action === "join") && isBadName(name)) return json({ error: NAME_ERROR }, 400);
 
   if (b.action === "create") {
-    const ns = b.ns;
+    const ns = b.ns, size = b.size === undefined ? 2 : b.size;
     if (!nsOk(ns)) return json({ error: "bad word counts" }, 400);
+    if (!Number.isInteger(size) || size < 2 || size > MAXSEATS) return json({ error: "bad room size" }, 400);
     await db.prepare("DELETE FROM rooms WHERE updated < ?").bind(Date.now() - 6 * 36e5).run();
     for (let i = 0; i < 8; i++) {
       const code = Array.from(crypto.getRandomValues(new Uint8Array(4)), (x) => ALPHA[x % ALPHA.length]).join("");
-      const s = { code, status: "lobby", players: [{ pid, name }], cards: pickCards(ns), turn: 0, startsAt: 0, results: [] };
+      const s = { code, status: "lobby", players: [{ pid, name }], size, ns, cards: [], turn: 0, startsAt: 0, results: [] };
       try { await db.prepare("INSERT INTO rooms (code, state, version, updated) VALUES (?, ?, 0, ?)").bind(code, JSON.stringify(s), Date.now()).run(); }
       catch { continue; } // code already taken, try another
       return json(view(s, pid, Date.now()));
@@ -98,26 +112,28 @@ export async function onRequest({ request, env }) {
     switch (b.action) {
       case "join":
         if (me >= 0) { s.players[me].name = name; return null; }       // rejoining after a refresh
-        if (s.status !== "lobby" || s.players.length >= 2) return err("that room is full", 409);
+        if (s.status !== "lobby" || s.players.length >= (s.size || 2)) return err("that room is full", 409);
         s.players.push({ pid, name }); return null;
       case "start":
         if (me !== 0) return err("only the host can start", 403);
         if (s.players.length < 2) return err("waiting for a friend", 409);
-        if (s.status === "lobby") { s.status = "playing"; s.mode = b.mode === "vs" ? "vs" : "together"; s.turn = 0; s.startsAt = now + START_GAP; }
+        if (s.status === "lobby") begin(s, now, b.mode, b.teams);
         return null;
       case "rematch":
         if (me < 0) return err("not in this room", 403);
         if (s.status !== "done") return null;                 // the other player already started it
-        if (!nsOk(b.ns)) return err("bad word counts");
-        s.mode = b.mode === "vs" ? "vs" : "together"; s.cards = pickCards(b.ns); s.results = []; s.turn = 0; s.status = "playing"; s.startsAt = now + START_GAP;
+        if (!nsOk(s.ns)) return err("this room can't rematch, make a new one");
+        begin(s, now, b.mode);
         return null;
       case "solve": case "skip": {
         if (me < 0) return err("not in this room", 403);
         if (s.status !== "playing" || b.turn !== s.turn) return null;   // stale click: the turn already moved on
         if (now < s.startsAt) return null;
-        if (b.action === "solve" && me === s.turn % 2) return err("you can't answer your own card", 403);
-        const ms = now - s.startsAt, solved = b.action === "solve";
-        advance(s, now, { card: s.cards[s.turn], pts: solved ? Math.max(0, MAXES[Math.floor(s.turn / 2)] - Math.floor((ms * MAXES[Math.floor(s.turn / 2)]) / 1e5)) : 0, ms, skipped: !solved });
+        const n = s.players.length, giver = s.turn % n, typist = (s.turn + 1) % n;
+        if (me !== giver && me !== typist) return err("this card isn't yours", 403);
+        if (b.action === "solve" && me !== typist) return err("only the player typing can answer", 403);
+        const ms = now - s.startsAt, solved = b.action === "solve", mx = MAXES[Math.floor(s.turn / n)];
+        advance(s, now, { card: s.cards[s.turn], pts: solved ? Math.max(0, mx - Math.floor((ms * mx) / 1e5)) : 0, ms, skipped: !solved });
         return null;
       }
       default: return err("unknown action");

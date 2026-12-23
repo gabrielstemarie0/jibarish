@@ -8,7 +8,7 @@ Static site (plain HTML/CSS/JS, no build step) plus Cloudflare Pages Functions. 
 | --- | --- |
 | `/` | Menu |
 | `/daily/` | 3 cards a day, same for everyone (picked by UTC date), score out of 100, your percentile and a run history |
-| `/room/` | Two players. Make a room, share the 4-letter code or invite link. 6 cards, alternating: one reads the gibberish out loud, the other types the word. When the host presses Start they pick **Play together** (one team score out of 200) or **V.S.** (each player scores for the words they type, out of 100, with a build-up ending that shows the winner) |
+| `/room/` | 2 to 10 players (the host picks the room size). You sit in a circle: each card, one player reads the gibberish out loud and the next player in the circle types the word. 3 cards per player (everyone types one easy, one medium, one hard). The host picks **Play together** (one team score out of 100 per player) or **V.S.** (each player scores for the words they type, out of 100). With 3+ players, V.S. opens a team builder: drag names between up to 5 teams (pink, green, red, yellow, white; a team scores the average of its players), or choose "Everyone plays alone". The ending is a build-up of all scores with the winner revealed. |
 
 ## Difficulty
 Every game ramps up, with no level to pick.
