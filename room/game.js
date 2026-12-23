@@ -225,7 +225,8 @@
     $("modeline").textContent = v.mode !== "vs" ? "Together: one team score"
       : v.teamed ? `V.S.: you're on the ${TEAM_NAMES[team]} team` : n === 2 ? "V.S.: you score for the words you type" : "V.S.: everyone plays for themselves";
     $("modeline").style.cssText = team === null ? "" : `border-left:14px solid ${COLORS[team]};box-shadow:inset 0 0 0 3px #000;padding:4px 10px;background:#fff`;
-    const now = Date.now() + offset, lvl = levelAt(v.turn, n);
+    const now = v.paused ? v.pausedAt : Date.now() + offset, lvl = levelAt(v.turn, n);   // a paused game shows the moment it stopped
+    $("pause").hidden = me !== 0; $("pause").textContent = v.paused ? "Unpause game" : "Pause game";
     const dots = $("dots");
     if (dots.children.length !== v.turns) { dots.textContent = ""; for (let i = 0; i < v.turns; i++) dots.append(document.createElement("i")); }
     [...dots.children].forEach((d, k) => { d.className = k < v.turn ? "done" : k === v.turn ? "now" : ""; });
@@ -240,12 +241,13 @@
       $("pts").className = "pts count";
       $("role").textContent = giving ? `Next: you read the card to ${typist}` : typing ? `Next: ${giver} reads, you type` : `Next: ${giver} reads to ${typist}`;
       if (v.turn > 0) $("cap").textContent = waitText(v);
+      if (v.paused) $("cap").textContent = "⏸ Paused by the host";
       $("gib").textContent = ""; $("answer-form").hidden = true;
       $("reveal").textContent = v.results.length ? resultLine(v.results[v.results.length - 1], v.results.length - 1, n) : "";
       key = "";
       return;
     }
-    $("cap").textContent = "";
+    $("cap").textContent = v.paused ? "⏸ Paused by the host" : "";
     const p = pointsFor(now - v.startsAt, CARD_MAX[lvl]), hard = lvl === "hard";
     $("pts").textContent = p; $("pts").className = "pts" + (p <= CARD_MAX[lvl] * 0.2 ? " low" : "");
     $("reveal").textContent = "";
@@ -256,8 +258,9 @@
       $("role").textContent = hard ? `${giver} is reading you a card. Heads up: it's scrambled, so rearrange the sounds in your head.` : `${giver} is reading you a card. Type the word.`;
       $("gib").textContent = "🎧"; $("answer-form").hidden = false;
       if (key !== v.turn + "-on") { const inp = $("answer"); inp.value = ""; inp.disabled = false; inp.focus(); }
+      $("answer").disabled = !!v.paused;
     } else {                                                  // someone else's card: listen in
-      $("role").textContent = `${giver} is reading to ${typist}. Hang tight!`; $("cap").textContent = waitText(v);
+      $("role").textContent = `${giver} is reading to ${typist}. Hang tight!`; $("cap").textContent = v.paused ? "⏸ Paused by the host" : waitText(v);
       $("gib").textContent = "👂"; $("answer-form").hidden = true;
     }
     key = v.turn + "-on";
@@ -354,10 +357,16 @@
   });
 
   // ----- playing -----
+  $("pause").addEventListener("click", async () => {
+    const v = view; if (!v || busy || v.you !== 0 || v.status !== "playing") return;
+    busy = true;
+    try { apply(await act("pause", { on: !v.paused })); } catch {}
+    busy = false;
+  });
   $("answer-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const v = view, inp = $("answer"), g = norm(inp.value);
-    if (!v || busy || !g || v.status !== "playing" || v.typist !== v.you) return;
+    if (!v || busy || !g || v.paused || v.status !== "playing" || v.typist !== v.you) return;
     if (wordOf(v.card, v.turn, v.players.length).accept.some((a) => norm(a) === g)) {
       busy = true; inp.disabled = true;
       try { apply(await act("solve", { turn: v.turn })); } catch (e2) { $("reveal").textContent = e2.message; inp.disabled = false; }

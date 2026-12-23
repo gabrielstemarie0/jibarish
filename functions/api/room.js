@@ -10,6 +10,7 @@
 //                {action:"join",code,pid,name}
 //                {action:"start",code,pid,mode,teams} host only, needs 2+ players. mode = "together" or "vs". teams (vs with 3+ players, optional):
 //                                                   one team number 0-4 per player, in join order, every team 2-8 players; leave it out and everyone plays alone
+//                {action:"pause",code,pid,on}       host only: pause (on true) or resume the game; the clock stops while paused
 //                {action:"building",code,pid,on}    host only: tell the others the team page is open (on) or closed
 //                {action:"rematch",code,pid,mode}   any player, once the game is done: new cards, same players (and same teams)
 //                {action:"solve",code,pid,turn}     the guesser got it
@@ -35,12 +36,12 @@ function advance(s, now, result) {
 }
 const limitOf = (s) => MAXES[Math.floor(s.turn / s.players.length)] * 1000; // a card has as many seconds as it has points
 function tick(s, now) { // a card nobody solves before its points run out scores 0 and moves on
-  if (s.status === "playing" && now >= s.startsAt + limitOf(s)) advance(s, now, { card: s.cards[s.turn], pts: 0, ms: limitOf(s), skipped: true });
+  if (s.status === "playing" && !s.paused && now >= s.startsAt + limitOf(s)) advance(s, now, { card: s.cards[s.turn], pts: 0, ms: limitOf(s), skipped: true });
 }
 function view(s, pid, now) {
   const you = s.players.findIndex((p) => p.pid === pid);
   const n = s.players.length;
-  const out = { code: s.code, status: s.status, mode: s.mode || "together", size: s.size || 2, building: !!s.building, teamed: !!s.teams, now, you,
+  const out = { code: s.code, status: s.status, mode: s.mode || "together", size: s.size || 2, building: !!s.building, paused: !!s.paused, pausedAt: s.pausedAt, teamed: !!s.teams, now, you,
     players: s.players.map((p, i) => ({ name: isBadName(p.name) ? "Player" : p.name, ...(s.teams ? { team: s.teams[i] } : {}) })), turns: turnsOf(s), turn: s.turn, results: s.results };
   if (s.status === "playing") {
     out.startsAt = s.startsAt; out.seq = s.seq; [out.giver, out.typist] = s.seq[s.turn];
@@ -73,7 +74,7 @@ function begin(s, now, mode, teams) { // (re)start the game with the players in 
   // turn order: [reader, typist] per card. Each level, every player types once. With teams, one team goes through its pairs, then the next team does.
   const groups = s.teams ? [...new Set(s.teams)].sort().map((x) => s.teams.flatMap((y, i) => (y === x ? [i] : []))) : [s.players.map((_, i) => i)];
   s.seq = [0, 1, 2].flatMap(() => groups.flatMap((m) => m.map((p, j) => [p, m[(j + 1) % m.length]])));
-  s.building = false; s.cards = pickCards(s, n); s.turns = 3 * n; s.results = []; s.turn = 0; s.status = "playing"; s.startsAt = now + START_GAP;
+  s.paused = false; s.pausedAt = 0; s.building = false; s.cards = pickCards(s, n); s.turns = 3 * n; s.results = []; s.turn = 0; s.status = "playing"; s.startsAt = now + START_GAP;
 }
 // read-modify-write with an optimistic version check, so two players acting at once can't clobber each other
 async function mutate(db, code, fn) {
@@ -142,6 +143,12 @@ export async function onRequest({ request, env }) {
         if (me !== 0) return err("only the host can do that", 403);
         if (s.status === "lobby") s.building = !!b.on;
         return null;
+      case "pause":                                              // host only: freeze the clock, or carry on where it stopped
+        if (me !== 0) return err("only the host can pause", 403);
+        if (s.status !== "playing" || !!b.on === !!s.paused) return null;
+        if (b.on) { s.paused = true; s.pausedAt = now; }
+        else { s.startsAt += now - s.pausedAt; s.paused = false; s.pausedAt = 0; }   // the paused time doesn't count against the card
+        return null;
       case "rematch":
         if (me < 0) return err("not in this room", 403);
         if (s.status !== "done") return null;                 // the other player already started it
@@ -151,6 +158,7 @@ export async function onRequest({ request, env }) {
       case "solve": {
         if (me < 0) return err("not in this room", 403);
         if (s.status !== "playing" || b.turn !== s.turn) return null;   // stale click: the turn already moved on
+        if (s.paused) return err("The game is paused.", 409);
         if (now < s.startsAt) return null;
         const n = s.players.length;
         if (me !== s.seq[s.turn][1]) return err("only the player typing can answer", 403);
