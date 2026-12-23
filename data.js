@@ -678,6 +678,6 @@ const LEVEL_INFO = {
   medium: "Wrong breaks",
   hard: "Scrambled",
 };
-// Points per card: easy 10, medium 30, hard 60 (100 in all). A card loses its points evenly over 100 seconds.
+// Points per card: easy 10, medium 30, hard 60 (100 in all). A card loses 1 point every full second, so it runs out after as many seconds as it has points (10, 30 or 60).
 const CARD_MAX = { easy: 10, medium: 30, hard: 60 };
-const pointsFor = (ms, max) => Math.max(0, max - Math.floor((ms * max) / 1e5));
+const pointsFor = (ms, max) => Math.max(0, max - Math.floor(ms / 1000));

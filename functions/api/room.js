@@ -1,7 +1,7 @@
 // Jibarish multiplayer rooms. Needs the same D1 database bound as DB (schema: schema.sql, table "rooms").
 // 2 to 10 players per room, sitting in a circle. Each card, one player reads the gibberish out loud and the player after them
 // (their "next" in the circle) types the word. There are 3 x players cards: everyone types one easy, one medium and one hard card.
-// Points are the same as the daily game (easy 10, medium 30, hard 60, falling evenly to 0 over 100 s), measured on the server clock.
+// Points are the same as the daily game (easy 10, medium 30, hard 60, 1 point lost per second), measured on the server clock.
 // Mode "together": both players share one team score. Mode "vs": the player who typed the word keeps the points.
 // GET  /api/room?code=ABCD&pid=...                  current room state (polled about once a second)
 // POST /api/room {action:"create",pid,name,ns,size} ns = number of words in each level of data.js: [easy, medium, hard]; size = 2..10 seats
@@ -14,7 +14,7 @@
 //                {action:"solve",code,pid,turn}     the guesser got it
 import { isBadName, NAME_ERROR } from "../../namefilter.js";
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-const LEVELS = ["easy", "medium", "hard"], MAXSEATS = 10, GAP = 3500, START_GAP = 4000, LIMIT = 100000, MAXES = [10, 30, 60], ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const LEVELS = ["easy", "medium", "hard"], MAXSEATS = 10, GAP = 3500, START_GAP = 4000, MAXES = [10, 30, 60], ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const pidOk = (p) => typeof p === "string" && /^[0-9a-zA-Z-]{8,64}$/.test(p);
 const cleanName = (s) => String(s ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 16) || "Player";
 const codeOk = (c) => typeof c === "string" && /^[A-Z]{4}$/.test(c);
@@ -32,8 +32,9 @@ function advance(s, now, result) {
   s.results.push(result); s.turn++;
   if (s.turn >= turnsOf(s)) s.status = "done"; else s.startsAt = now + GAP;
 }
-function tick(s, now) { // a card nobody solves in 100 seconds scores 0 and moves on
-  if (s.status === "playing" && now >= s.startsAt + LIMIT) advance(s, now, { card: s.cards[s.turn], pts: 0, ms: LIMIT, skipped: true });
+const limitOf = (s) => MAXES[Math.floor(s.turn / s.players.length)] * 1000; // a card has as many seconds as it has points
+function tick(s, now) { // a card nobody solves before its points run out scores 0 and moves on
+  if (s.status === "playing" && now >= s.startsAt + limitOf(s)) advance(s, now, { card: s.cards[s.turn], pts: 0, ms: limitOf(s), skipped: true });
 }
 function view(s, pid, now) {
   const you = s.players.findIndex((p) => p.pid === pid);
@@ -143,7 +144,7 @@ export async function onRequest({ request, env }) {
         if (me !== giver && me !== typist) return err("this card isn't yours", 403);
         if (me !== typist) return err("only the player typing can answer", 403);
         const ms = now - s.startsAt, mx = MAXES[Math.floor(s.turn / n)];
-        advance(s, now, { card: s.cards[s.turn], pts: Math.max(0, mx - Math.floor((ms * mx) / 1e5)), ms, skipped: false });
+        advance(s, now, { card: s.cards[s.turn], pts: Math.max(0, mx - Math.floor(ms / 1000)), ms, skipped: false });
         return null;
       }
       default: return err("unknown action");

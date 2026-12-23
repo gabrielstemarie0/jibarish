@@ -1,6 +1,6 @@
 # Jibarish
 
-"Incohearent"-style word game: words spelled the way they sound ("Eye Scream" = ice cream). Easy cards are worth 10 points, medium 30 and hard 60, and a card loses points evenly over 100 seconds.
+"Incohearent"-style word game: words spelled the way they sound ("Eye Scream" = ice cream). Easy cards are worth 10 points, medium 30 and hard 60, and a card loses 1 point every second (so it runs out after 10, 30 or 60 seconds).
 
 Static site (plain HTML/CSS/JS, no build step) plus Cloudflare Pages Functions. Look: neo-brutalist (yellow, thick black outlines, hard shadows, Space Grotesk), all in `styles.css`.
 
@@ -15,7 +15,7 @@ Every game ramps up, with no level to pick.
 - **Daily:** 3 cards: easy, then medium, then hard.
 - **With a friend:** 6 cards: 1-2 easy, 3-4 medium, 5-6 hard. Players alternate, so each one reads a card of every level.
 
-Points per card: easy 10, medium 30, hard 60 (`CARD_MAX` in `data.js`), falling evenly to 0 over 100 seconds. The daily server checks each card against this.
+Points per card: easy 10, medium 30, hard 60 (`CARD_MAX` in `data.js`), losing 1 per second, so a card ends when its points hit 0. The daily server checks each card against this.
 
 - **Easy:** syllable by syllable ("Hell Ick Op Ter" = helicopter)
 - **Medium:** wrong breaks. The word breaks fall in the wrong places, like "Eye Scream" ("Wok Am Ohl Ee" = guacamole). Say it fast and the word comes back.

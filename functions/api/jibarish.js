@@ -9,7 +9,7 @@ import { isBadName, NAME_ERROR } from "../../namefilter.js";
 const ROUNDS = 3;
 // Result graph: 10 buckets of 10 points across 0-100. Keep in sync with BUCKETS in daily/game.js.
 const BUCKETS = 10, MAXPTS = 100, WIDTH = MAXPTS / BUCKETS;
-const MAXES = [10, 30, 60]; // easy, medium, hard: the three daily cards in order. Points fall evenly to 0 over 100 s.
+const MAXES = [10, 30, 60]; // easy, medium, hard: the three daily cards in order. A card loses 1 point per second.
 const HIST_SQL = Array.from({ length: BUCKETS }, (_, i) => `COALESCE(SUM(pts >= ${i * WIDTH}${i + 1 < BUCKETS ? ` AND pts < ${(i + 1) * WIDTH}` : ""}), 0) AS b${i}`).join(", ");
 // 30 simulated players per day (same for everyone). They are the base of the percentile, so
 // "you beat X%" means something from the first real player on. Same idea as Equationle's bots.
@@ -76,7 +76,7 @@ export async function onRequest({ request, env }) {
       const mx = MAXES[i];
       if (!x || !Number.isInteger(x.pts) || !Number.isInteger(x.ms) || x.pts < 0 || x.pts > mx || x.ms < 0 || x.ms > 36e5) return json({ error: "bad rounds" }, 400);
       if (x.pts > 0 && x.ms < 400) return json({ error: "bad time" }, 400); // nobody reads, types and submits that fast
-      if (x.pts > Math.max(0, mx - Math.floor((x.ms * mx) / 1e5))) return json({ error: "bad points" }, 400); // points must match the clock
+      if (x.pts > Math.max(0, mx - Math.floor(x.ms / 1000))) return json({ error: "bad points" }, 400); // points must match the clock
       pts += x.pts; ms += x.ms;
     }
     await env.DB.prepare("DELETE FROM jibarish_scores WHERE day = ? AND pid = ? AND pts > 100").bind(day, b.pid).run(); // drop this player's score from the old 300-point scale

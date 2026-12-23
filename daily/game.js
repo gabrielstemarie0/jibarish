@@ -1,6 +1,6 @@
 (() => {
   const $ = (id) => document.getElementById(id);
-  const ROUNDS = 3, LIMIT = 100, TOTAL = 100; // a card runs out after LIMIT seconds; the three cards add up to TOTAL points
+  const ROUNDS = 3, TOTAL = 100; // the three cards add up to TOTAL points; a card runs out after as many seconds as it has points
   const store = {
     get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
@@ -87,7 +87,7 @@
     if (busy || state.startedAt == null) return;
     busy = true;
     clearInterval(timer);
-    const card = cards[state.rounds.length], ms = timedOut ? LIMIT * 1000 : Date.now() - state.startedAt;
+    const card = cards[state.rounds.length], ms = timedOut ? maxOf(state.rounds.length) * 1000 : Date.now() - state.startedAt;
     const pts = skipped ? 0 : pointsFor(ms, maxOf(state.rounds.length));
     state.rounds.push({ pts, ms, skipped });
     state.startedAt = null; save();
