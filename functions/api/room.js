@@ -11,6 +11,7 @@
 //                {action:"start",code,pid,mode,teams} host only, needs 2+ players. mode = "together" or "vs". teams (vs with 3+ players, optional):
 //                                                   one team number 0-4 per player, in join order, every team 2-8 players; leave it out and everyone plays alone
 //                {action:"pause",code,pid,on}       host only: pause (on true) or resume the game; the clock stops while paused
+//                {action:"end",code,pid,step}       host only: step "ask" (are you sure? the game pauses), "no" (carry on), "yes" (status becomes "ended" for everyone)
 //                {action:"building",code,pid,on}    host only: tell the others the team page is open (on) or closed
 //                {action:"rematch",code,pid,mode}   any player, once the game is done: new cards, same players (and same teams)
 //                {action:"solve",code,pid,turn}     the guesser got it
@@ -41,7 +42,7 @@ function tick(s, now) { // a card nobody solves before its points run out scores
 function view(s, pid, now) {
   const you = s.players.findIndex((p) => p.pid === pid);
   const n = s.players.length;
-  const out = { code: s.code, status: s.status, mode: s.mode || "together", size: s.size || 2, building: !!s.building, paused: !!s.paused, pausedAt: s.pausedAt, teamed: !!s.teams, now, you,
+  const out = { code: s.code, status: s.status, mode: s.mode || "together", size: s.size || 2, building: !!s.building, paused: !!s.paused, pausedAt: s.pausedAt, ending: !!s.ending, teamed: !!s.teams, now, you,
     players: s.players.map((p, i) => ({ name: isBadName(p.name) ? "Player" : p.name, ...(s.teams ? { team: s.teams[i] } : {}) })), turns: turnsOf(s), turn: s.turn, results: s.results };
   if (s.status === "playing") {
     out.startsAt = s.startsAt; out.seq = s.seq; [out.giver, out.typist] = s.seq[s.turn];
@@ -145,9 +146,19 @@ export async function onRequest({ request, env }) {
         return null;
       case "pause":                                              // host only: freeze the clock, or carry on where it stopped
         if (me !== 0) return err("only the host can pause", 403);
-        if (s.status !== "playing" || !!b.on === !!s.paused) return null;
+        if (s.status !== "playing" || s.ending || !!b.on === !!s.paused) return null;
         if (b.on) { s.paused = true; s.pausedAt = now; }
         else { s.startsAt += now - s.pausedAt; s.paused = false; s.pausedAt = 0; }   // the paused time doesn't count against the card
+        return null;
+      case "end":                                                // host only: "ask" opens the are-you-sure box (the game pauses), "no" carries on, "yes" ends it for everyone
+        if (me !== 0) return err("only the host can end the game", 403);
+        if (s.status !== "playing") return null;
+        if (b.step === "yes") { s.status = "ended"; s.ending = false; s.paused = false; return null; }
+        if (b.step === "ask" && !s.ending) { s.ending = true; if (!s.paused) { s.paused = true; s.pausedAt = now; s.endPaused = true; } }
+        else if (b.step === "no" && s.ending) {
+          s.ending = false;
+          if (s.endPaused) { s.startsAt += now - s.pausedAt; s.paused = false; s.pausedAt = 0; s.endPaused = false; }   // it was only paused for the question
+        }
         return null;
       case "rematch":
         if (me < 0) return err("not in this room", 403);

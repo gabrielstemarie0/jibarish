@@ -247,3 +247,6 @@ button.again{cursor:pointer;font-size:1rem}
 .cook{font-size:5rem;line-height:1}
 .cap{color:#000}
 .pause{margin-top:14px;font-weight:700;border:3px solid #000;background:#fff;padding:8px 16px;box-shadow:3px 3px 0 #000;color:#000}
+.hostbar{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.pbars{display:inline-flex;gap:4px;margin-right:8px;vertical-align:-3px}
+.pbars i{display:block;width:7px;height:18px;background:#000}

@@ -157,6 +157,7 @@
     view = null; code = null; section("entry"); entryErr(msg);
   }
   function apply(v) {
+    if (v.status === "ended") { store.del("jb-room"); location.href = "../"; return; }   // the host ended the game: everyone goes home
     if (v.you < 0) { leave("You're not in that room."); return; }
     offset = v.now - Date.now();
     const before = view ? view.results.length : v.results.length;
@@ -218,6 +219,10 @@
     for (let t = v.turn + 1; t < v.turns; t++) if (v.seq[t].includes(me)) return t - v.turn === 1 ? "You're next" : `You're on in ${t - v.turn}`;
     return "You're done. Enjoy the show.";
   }
+  function pausedCap(v) {   // a pause symbol drawn in the game's black, with the reason for the pause beside it
+    $("cap").innerHTML = '<span class="pbars" aria-hidden="true"><i></i><i></i></span>';
+    $("cap").append(v.ending ? "The host is deciding whether to end the game…" : "Paused by the host");
+  }
   function paintGame(v) {
     section("game");
     const n = v.players.length, me = v.you, giving = v.giver === me, typing = v.typist === me;
@@ -226,7 +231,8 @@
       : v.teamed ? `V.S.: you're on the ${TEAM_NAMES[team]} team` : n === 2 ? "V.S.: you score for the words you type" : "V.S.: everyone plays for themselves";
     $("modeline").style.cssText = team === null ? "" : `border-left:14px solid ${COLORS[team]};box-shadow:inset 0 0 0 3px #000;padding:4px 10px;background:#fff`;
     const now = v.paused ? v.pausedAt : Date.now() + offset, lvl = levelAt(v.turn, n);   // a paused game shows the moment it stopped
-    $("pause").hidden = me !== 0; $("pause").textContent = v.paused ? "Unpause game" : "Pause game";
+    $("pause").hidden = $("endgame").hidden = me !== 0; $("end-pop").hidden = !(me === 0 && v.ending);
+    $("pause").disabled = !!v.ending; $("pause").textContent = v.paused ? "Unpause game" : "Pause game";
     const dots = $("dots");
     if (dots.children.length !== v.turns) { dots.textContent = ""; for (let i = 0; i < v.turns; i++) dots.append(document.createElement("i")); }
     [...dots.children].forEach((d, k) => { d.className = k < v.turn ? "done" : k === v.turn ? "now" : ""; });
@@ -241,13 +247,13 @@
       $("pts").className = "pts count";
       $("role").textContent = giving ? `Next: you read the card to ${typist}` : typing ? `Next: ${giver} reads, you type` : `Next: ${giver} reads to ${typist}`;
       if (v.turn > 0) $("cap").textContent = waitText(v);
-      if (v.paused) $("cap").textContent = "⏸ Paused by the host";
+      if (v.paused) pausedCap(v);
       $("gib").textContent = ""; $("answer-form").hidden = true;
       $("reveal").textContent = v.results.length ? resultLine(v.results[v.results.length - 1], v.results.length - 1, n) : "";
       key = "";
       return;
     }
-    $("cap").textContent = v.paused ? "⏸ Paused by the host" : "";
+    if (v.paused) pausedCap(v); else $("cap").textContent = "";
     const p = pointsFor(now - v.startsAt, CARD_MAX[lvl]), hard = lvl === "hard";
     $("pts").textContent = p; $("pts").className = "pts" + (p <= CARD_MAX[lvl] * 0.2 ? " low" : "");
     $("reveal").textContent = "";
@@ -260,7 +266,7 @@
       if (key !== v.turn + "-on") { const inp = $("answer"); inp.value = ""; inp.disabled = false; inp.focus(); }
       $("answer").disabled = !!v.paused;
     } else {                                                  // someone else's card: listen in
-      $("role").textContent = `${giver} is reading to ${typist}. Hang tight!`; $("cap").textContent = v.paused ? "⏸ Paused by the host" : waitText(v);
+      $("role").textContent = `${giver} is reading to ${typist}. Hang tight!`; if (v.paused) pausedCap(v); else $("cap").textContent = waitText(v);
       $("gib").textContent = "👂"; $("answer-form").hidden = true;
     }
     key = v.turn + "-on";
@@ -363,6 +369,15 @@
     try { apply(await act("pause", { on: !v.paused })); } catch {}
     busy = false;
   });
+  const endStep = async (step) => {
+    const v = view; if (!v || busy || v.you !== 0) return;
+    busy = true;
+    try { apply(await act("end", { step })); } catch {}
+    busy = false;
+  };
+  $("endgame").addEventListener("click", () => endStep("ask"));
+  $("end-no").addEventListener("click", () => endStep("no"));
+  $("end-yes").addEventListener("click", () => endStep("yes"));
   $("answer-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const v = view, inp = $("answer"), g = norm(inp.value);
