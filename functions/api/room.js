@@ -12,7 +12,6 @@
 //                {action:"building",code,pid,on}    host only: tell the others the team page is open (on) or closed
 //                {action:"rematch",code,pid,mode}   any player, once the game is done: new cards, same players (and same teams)
 //                {action:"solve",code,pid,turn}     the guesser got it
-//                {action:"skip",code,pid,turn}      either player gives up on the card (0 points)
 import { isBadName, NAME_ERROR } from "../../namefilter.js";
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const LEVELS = ["easy", "medium", "hard"], MAXSEATS = 10, GAP = 3500, START_GAP = 4000, LIMIT = 100000, MAXES = [10, 30, 60], ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -33,7 +32,7 @@ function advance(s, now, result) {
   s.results.push(result); s.turn++;
   if (s.turn >= turnsOf(s)) s.status = "done"; else s.startsAt = now + GAP;
 }
-function tick(s, now) { // a card nobody solved in two minutes counts as skipped
+function tick(s, now) { // a card nobody solves in 100 seconds scores 0 and moves on
   if (s.status === "playing" && now >= s.startsAt + LIMIT) advance(s, now, { card: s.cards[s.turn], pts: 0, ms: LIMIT, skipped: true });
 }
 function view(s, pid, now) {
@@ -136,15 +135,15 @@ export async function onRequest({ request, env }) {
         if (!nsOk(s.ns)) return err("this room can't rematch, make a new one");
         begin(s, now, b.mode);
         return null;
-      case "solve": case "skip": {
+      case "solve": {
         if (me < 0) return err("not in this room", 403);
         if (s.status !== "playing" || b.turn !== s.turn) return null;   // stale click: the turn already moved on
         if (now < s.startsAt) return null;
         const n = s.players.length, giver = s.turn % n, typist = (s.turn + 1) % n;
         if (me !== giver && me !== typist) return err("this card isn't yours", 403);
-        if (b.action === "solve" && me !== typist) return err("only the player typing can answer", 403);
-        const ms = now - s.startsAt, solved = b.action === "solve", mx = MAXES[Math.floor(s.turn / n)];
-        advance(s, now, { card: s.cards[s.turn], pts: solved ? Math.max(0, mx - Math.floor((ms * mx) / 1e5)) : 0, ms, skipped: !solved });
+        if (me !== typist) return err("only the player typing can answer", 403);
+        const ms = now - s.startsAt, mx = MAXES[Math.floor(s.turn / n)];
+        advance(s, now, { card: s.cards[s.turn], pts: Math.max(0, mx - Math.floor((ms * mx) / 1e5)), ms, skipped: false });
         return null;
       }
       default: return err("unknown action");

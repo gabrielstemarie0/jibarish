@@ -53,7 +53,7 @@
     const i = state.rounds.length, ms = Date.now() - state.startedAt, p = pointsFor(ms, maxOf(i));
     $("pts").textContent = p;
     $("pts").classList.toggle("low", p <= maxOf(i) * 0.2);
-    if (p <= 0) finishCard(true, true); // out of time: counts as a skip, then on to the next card (or the end screen)
+    if (p <= 0) finishCard(true, true); // out of time: scores 0, then on to the next card (or the end screen)
   }
   function showCard() {
     const i = state.rounds.length;
@@ -64,7 +64,6 @@
     $("hint").textContent = cards[i].level === "hard" ? "Scrambled! The sounds are out of order, so unjumble them." : "";
     $("reveal").textContent = "";
     const inp = $("answer"); inp.value = ""; inp.disabled = false; inp.classList.remove("wrong");
-    $("skip").disabled = false;
     show("play-view");
     tick(); clearInterval(timer); timer = setInterval(tick, 200);
     inp.focus();
@@ -92,7 +91,7 @@
     const pts = skipped ? 0 : pointsFor(ms, maxOf(state.rounds.length));
     state.rounds.push({ pts, ms, skipped });
     state.startedAt = null; save();
-    $("answer").disabled = true; $("skip").disabled = true;
+    $("answer").disabled = true;
     $("pts").textContent = pts;
     $("reveal").textContent = skipped ? (timedOut ? "Time’s up! " : "") + `It was “${card.answer}”` : `✓ ${card.answer}  +${pts}`;
     if (!skipped) document.body.classList.add("win");
@@ -102,7 +101,6 @@
     if (state.rounds.length < ROUNDS) beginCard(); else showEnd();
   }
   $("play").addEventListener("click", beginCard);
-  $("skip").addEventListener("click", () => finishCard(true));
   $("answer-form").addEventListener("submit", (e) => {
     e.preventDefault();
     if (busy) return;
@@ -126,7 +124,7 @@
     state.rounds.forEach((r, i) => {
       const li = document.createElement("li"), w = document.createElement("div"), b = document.createElement("b"), s = document.createElement("span"), p = document.createElement("div");
       w.className = "w"; p.className = "p";
-      b.textContent = cards[i].answer; s.textContent = cards[i].level + " · " + cards[i].gib + (r.skipped ? " · skipped" : ` · ${(r.ms / 1000).toFixed(1)}s`);
+      b.textContent = cards[i].answer; s.textContent = cards[i].level + " · " + cards[i].gib + (r.skipped ? " · time ran out" : ` · ${(r.ms / 1000).toFixed(1)}s`);
       p.textContent = r.pts; w.append(b, s); li.append(w, p); $("cards").append(li);
     });
     show("end");

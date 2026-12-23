@@ -241,7 +241,7 @@
       $("pts").className = "pts count";
       $("role").textContent = giving ? `Next: you read the card to ${typist}` : typing ? `Next: ${giver} reads, you type` : `Next: ${giver} reads to ${typist}`;
       if (v.turn > 0) $("cap").textContent = waitText(v);
-      $("gib").textContent = ""; $("answer-form").hidden = true; $("skip").hidden = true;
+      $("gib").textContent = ""; $("answer-form").hidden = true;
       $("reveal").textContent = v.results.length ? resultLine(v.results[v.results.length - 1], v.results.length - 1, n) : "";
       key = "";
       return;
@@ -250,7 +250,6 @@
     const p = pointsFor(now - v.startsAt, CARD_MAX[lvl]), hard = lvl === "hard";
     $("pts").textContent = p; $("pts").className = "pts" + (p <= CARD_MAX[lvl] * 0.2 ? " low" : "");
     $("reveal").textContent = "";
-    $("skip").hidden = !(giving || typing);
     if (giving) {
       $("role").textContent = hard ? `Read it out loud exactly as written to ${typist}. It's scrambled, so they have to unjumble it!` : `Read this out loud to ${typist}. Don't spell it!`;
       $("gib").textContent = wordOf(v.card, v.turn, n).gib; $("answer-form").hidden = true;
@@ -275,7 +274,7 @@
     v.results.forEach((r, i) => {
       const w = wordOf(r.card, i, n), li = document.createElement("li"), d = document.createElement("div"), b = document.createElement("b"), s = document.createElement("span"), pt = document.createElement("div");
       d.className = "w"; pt.className = "p";
-      b.textContent = w.answer; s.textContent = `${levelAt(i, n)} · ${v.players[i % n].name} read “${w.gib}” · ${v.players[typedBy(i, n)].name} typed it` + (r.skipped ? " · skipped" : ` · ${(r.ms / 1000).toFixed(1)}s`);
+      b.textContent = w.answer; s.textContent = `${levelAt(i, n)} · ${v.players[i % n].name} read “${w.gib}” · ${v.players[typedBy(i, n)].name} typed it` + (r.skipped ? " · time ran out" : ` · ${(r.ms / 1000).toFixed(1)}s`);
       pt.textContent = r.pts; d.append(b, s); li.append(d, pt); ol.append(li);
     });
     const st = vs ? standings(v) : null;
@@ -365,12 +364,6 @@
       try { apply(await act("solve", { turn: v.turn })); } catch (e2) { $("reveal").textContent = e2.message; inp.disabled = false; }
       busy = false;
     } else { inp.classList.remove("wrong"); void inp.offsetWidth; inp.classList.add("wrong"); inp.select(); }
-  });
-  $("skip").addEventListener("click", async () => {
-    const v = view; if (!v || busy || v.status !== "playing") return;
-    busy = true;
-    try { apply(await act("skip", { turn: v.turn })); } catch {}
-    busy = false;
   });
 
   // ----- boot: ?code=ABCD links, or resume the room this browser was in -----
