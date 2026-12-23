@@ -172,11 +172,10 @@
   // ----- drawing -----
   const READY = ["for the money", "for the show", "to get ready and...", "to GO!!!"];
   const PER_PLAYER = CARD_MAX.easy + CARD_MAX.medium + CARD_MAX.hard;   // 100: what one player can earn typing one card of each level
-  const typedBy = (i, n) => (i + 1) % n;                                // the player after the reader types
   // V.S. standings: one entry per player, or per team when the host made teams. The typist keeps the points; a team scores the average of its players.
   function standings(v) {
-    const n = v.players.length, per = v.players.map(() => 0);
-    v.results.forEach((r, i) => { per[typedBy(i, n)] += r.pts; });
+    const per = v.players.map(() => 0);
+    v.results.forEach((r, i) => { per[v.seq[i][1]] += r.pts; });
     if (!v.teamed) return v.players.map((p, i) => ({ name: p.name, label: p.name + (i === v.you ? " (you)" : ""), sub: "", score: per[i], max: PER_PLAYER, color: COLORS[i % 5], mine: i === v.you }));
     return [...new Set(v.players.map((p) => p.team))].sort().map((t) => {
       const idx = v.players.map((p, i) => i).filter((i) => v.players[i].team === t);
@@ -214,9 +213,9 @@
   }
   // how many cards until this player reads or types again (0 = it's their card now)
   function waitText(v) {
-    const n = v.players.length, me = v.you;
+    const me = v.you;
     if (v.giver === me || v.typist === me) return "";
-    for (let t = v.turn + 1; t < v.turns; t++) if (t % n === me || (t + 1) % n === me) return t - v.turn === 1 ? "You're next" : `You're on in ${t - v.turn}`;
+    for (let t = v.turn + 1; t < v.turns; t++) if (v.seq[t].includes(me)) return t - v.turn === 1 ? "You're next" : `You're on in ${t - v.turn}`;
     return "You're done. Enjoy the show.";
   }
   function paintGame(v) {
@@ -274,7 +273,7 @@
     v.results.forEach((r, i) => {
       const w = wordOf(r.card, i, n), li = document.createElement("li"), d = document.createElement("div"), b = document.createElement("b"), s = document.createElement("span"), pt = document.createElement("div");
       d.className = "w"; pt.className = "p";
-      b.textContent = w.answer; s.textContent = `${levelAt(i, n)} · ${v.players[i % n].name} read “${w.gib}” · ${v.players[typedBy(i, n)].name} typed it` + (r.skipped ? " · time ran out" : ` · ${(r.ms / 1000).toFixed(1)}s`);
+      b.textContent = w.answer; s.textContent = `${levelAt(i, n)} · ${v.players[v.seq[i][0]].name} read “${w.gib}” · ${v.players[v.seq[i][1]].name} typed it` + (r.skipped ? " · time ran out" : ` · ${(r.ms / 1000).toFixed(1)}s`);
       pt.textContent = r.pts; d.append(b, s); li.append(d, pt); ol.append(li);
     });
     const st = vs ? standings(v) : null;

@@ -1,6 +1,7 @@
 // Jibarish multiplayer rooms. Needs the same D1 database bound as DB (schema: schema.sql, table "rooms").
 // 2 to 10 players per room, sitting in a circle. Each card, one player reads the gibberish out loud and the player after them
 // (their "next" in the circle) types the word. There are 3 x players cards: everyone types one easy, one medium and one hard card.
+// In team V.S. each team keeps to its own circle (a pair reads to each other) and the teams take turns: team 1's easy cards, then team 2's, then medium, then hard.
 // Points are the same as the daily game (easy 10, medium 30, hard 60, 1 point lost per second), measured on the server clock.
 // Mode "together": both players share one team score. Mode "vs": the player who typed the word keeps the points.
 // GET  /api/room?code=ABCD&pid=...                  current room state (polled about once a second)
@@ -42,9 +43,10 @@ function view(s, pid, now) {
   const out = { code: s.code, status: s.status, mode: s.mode || "together", size: s.size || 2, building: !!s.building, teamed: !!s.teams, now, you,
     players: s.players.map((p, i) => ({ name: isBadName(p.name) ? "Player" : p.name, ...(s.teams ? { team: s.teams[i] } : {}) })), turns: turnsOf(s), turn: s.turn, results: s.results };
   if (s.status === "playing") {
-    out.startsAt = s.startsAt; out.giver = s.turn % n; out.typist = (s.turn + 1) % n;
+    out.startsAt = s.startsAt; out.seq = s.seq; [out.giver, out.typist] = s.seq[s.turn];
     if (you === out.giver || you === out.typist) out.card = s.cards[s.turn]; // trust-based: the typist's browser checks the answer against data.js
   }
+  if (s.status === "done") out.seq = s.seq;
   return out;
 }
 function pickCards(ns, players) { // one different word per player from each level, in turn order; a card is an index into that level's list
@@ -61,6 +63,9 @@ function begin(s, now, mode, teams) { // (re)start the game with the players in 
   s.mode = mode === "vs" ? "vs" : "together";
   if (s.mode === "vs" && n > 2 && teamsOk(teams, n)) s.prefTeams = teams;   // remembered for rematches
   s.teams = s.mode === "vs" && n > 2 ? s.prefTeams || null : null;
+  // turn order: [reader, typist] per card. Each level, every player types once. With teams, one team goes through its pairs, then the next team does.
+  const groups = s.teams ? [...new Set(s.teams)].sort().map((x) => s.teams.flatMap((y, i) => (y === x ? [i] : []))) : [s.players.map((_, i) => i)];
+  s.seq = [0, 1, 2].flatMap(() => groups.flatMap((m) => m.map((p, j) => [p, m[(j + 1) % m.length]])));
   s.building = false; s.cards = pickCards(s.ns, n); s.turns = 3 * n; s.results = []; s.turn = 0; s.status = "playing"; s.startsAt = now + START_GAP;
 }
 // read-modify-write with an optimistic version check, so two players acting at once can't clobber each other
@@ -140,9 +145,8 @@ export async function onRequest({ request, env }) {
         if (me < 0) return err("not in this room", 403);
         if (s.status !== "playing" || b.turn !== s.turn) return null;   // stale click: the turn already moved on
         if (now < s.startsAt) return null;
-        const n = s.players.length, giver = s.turn % n, typist = (s.turn + 1) % n;
-        if (me !== giver && me !== typist) return err("this card isn't yours", 403);
-        if (me !== typist) return err("only the player typing can answer", 403);
+        const n = s.players.length;
+        if (me !== s.seq[s.turn][1]) return err("only the player typing can answer", 403);
         const ms = now - s.startsAt, mx = MAXES[Math.floor(s.turn / n)];
         advance(s, now, { card: s.cards[s.turn], pts: Math.max(0, mx - Math.floor(ms / 1000)), ms, skipped: false });
         return null;
