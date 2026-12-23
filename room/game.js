@@ -26,7 +26,10 @@
     return data;
   }
   const act = (action, extra = {}) => api("POST", { action, code, pid, name, ...extra });
-  const section = (id) => { for (const s of ["entry", "lobby", "game", "end"]) $(s).hidden = s !== id; };
+  const section = (id) => { for (const s of ["entry", "lobby", "game", "end"]) $(s).hidden = s !== id; $("goback").hidden = id !== "lobby"; };
+  // Leaving from the lobby forgets the room, so coming back shows create/join, not the old code.
+  $("goback").addEventListener("click", (e) => { e.preventDefault(); leave(""); });
+  document.querySelector(".back").addEventListener("click", () => { if (!$("lobby").hidden) store.del("jb-room"); });
   const entryErr = (m) => { $("entry-err").textContent = m || ""; };
 
   // ----- getting into a room -----

@@ -179,3 +179,9 @@ h1 .word{font-weight:700;font-size:clamp(1.7rem,7vw,2.4rem);letter-spacing:-.03e
 #name-err{width:100%;text-align:center}
 #name-err:empty{display:none}
 .runsbox{width:100%}
+
+.back2{top:62px}
+header:has(.back2){padding-top:104px}
+.back2[hidden]{display:none}
+/* Station's return button: crisp hard shadow instead of a soft blurry one */
+a.ds-back{box-shadow:3px 3px 0 #000!important;border-color:#000!important}
