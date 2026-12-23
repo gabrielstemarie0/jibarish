@@ -44,10 +44,10 @@
     if (!res.ok) { let m = "api " + res.status; try { m = (await res.json()).error || m; } catch {} throw new Error(m); }
     return res.json();
   }
-  let timer = null, busy = false;
+  let timer = null, busy = false, counting = false;
 
   // ----- playing -----
-  function show(view) { for (const id of ["start", "play-view", "end"]) $(id).hidden = id !== view; }
+  function show(view) { for (const id of ["start", "ready", "play-view", "end"]) $(id).hidden = id !== view; }
   function tick() {
     if (busy || state.startedAt == null) return;
     const i = state.rounds.length, ms = Date.now() - state.startedAt, p = pointsFor(ms, maxOf(i));
@@ -69,7 +69,18 @@
     tick(); clearInterval(timer); timer = setInterval(tick, 200);
     inp.focus();
   }
-  function beginCard() {
+  // 4 seconds before the game starts: 1 for the money, 2 for the show, 3 to get ready and..., 4 to GO!!!
+  const READY = ["for the money", "for the show", "to get ready and...", "to GO!!!"];
+  function getReady() {
+    return new Promise((done) => {
+      show("ready");
+      let n = 0;
+      const next = () => { if (n === 4) return done(); n++; $("ready-n").textContent = n; $("ready-cap").textContent = READY[n - 1]; setTimeout(next, 1000); };
+      next();
+    });
+  }
+  async function beginCard() {
+    if (!state.startedAt && state.rounds.length === 0) { if (counting) return; counting = true; await getReady(); counting = false; }
     if (!state.startedAt) { state.startedAt = Date.now(); save(); }
     showCard();
   }

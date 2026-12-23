@@ -26,10 +26,10 @@
     return data;
   }
   const act = (action, extra = {}) => api("POST", { action, code, pid, name, ...extra });
-  const section = (id) => { for (const s of ["entry", "lobby", "game", "end"]) $(s).hidden = s !== id; $("goback").hidden = id !== "lobby"; if (id !== "lobby") $("mode").hidden = true; };
+  const section = (id) => { for (const s of ["entry", "lobby", "game", "end"]) $(s).hidden = s !== id; $("goback").hidden = id !== "lobby"; if (id !== "lobby") $("mode").hidden = true; if (id !== "end") $("again-pop").hidden = true; };
   // Leaving from the lobby forgets the room, so coming back shows create/join, not the old code.
   $("goback").addEventListener("click", (e) => { e.preventDefault(); leave(""); });
-  document.querySelector(".back").addEventListener("click", () => { if (!$("lobby").hidden) store.del("jb-room"); });
+  document.querySelector(".back").addEventListener("click", () => { if (!$("lobby").hidden || !$("end").hidden) store.del("jb-room"); });
   const entryErr = (m) => { $("entry-err").textContent = m || ""; };
 
   // ----- getting into a room -----
@@ -86,6 +86,7 @@
     if (v.you < 0) { leave("You're not in that room."); return; }
     offset = v.now - Date.now();
     const before = view ? view.results.length : v.results.length;
+    if (view && view.status === "done" && v.status === "playing") resetEnd(); // a rematch started
     view = v;
     if (v.results.length > before && !v.results[v.results.length - 1].skipped) {   // the screen flashes green when a card is solved
       document.body.classList.add("win"); setTimeout(() => document.body.classList.remove("win"), 900);
@@ -94,6 +95,7 @@
   }
 
   // ----- drawing -----
+  const READY = ["for the money", "for the show", "to get ready and...", "to GO!!!"];
   const TEAM_MAX = 2 * (CARD_MAX.easy + CARD_MAX.medium + CARD_MAX.hard);
   const vsScores = (v) => v.results.reduce((s, r, i) => { s[1 - (i % 2)] += r.pts; return s; }, [0, 0]); // the typist keeps the points
   function paint() {
@@ -127,7 +129,10 @@
     $("tag").textContent = levelAt(v.turn); $("tag").className = "tag " + levelAt(v.turn);
 
     if (now < v.startsAt) {                                   // short countdown between cards
-      $("pts").textContent = Math.max(1, Math.ceil((v.startsAt - now) / 1000));
+      if (v.turn === 0) {                                     // before the game: 1 for the money, 2 for the show...
+        const n = Math.min(4, Math.max(1, Math.floor((now - (v.startsAt - 4000)) / 1000) + 1));
+        $("pts").textContent = n; $("cap").textContent = READY[n - 1];
+      } else { $("pts").textContent = Math.max(1, Math.ceil((v.startsAt - now) / 1000)); $("cap").textContent = ""; }
       $("pts").className = "pts count";
       $("role").textContent = giving ? "Next: you read the card out loud" : `Next: ${giver} reads, you type`;
       $("gib").textContent = ""; $("answer-form").hidden = true; $("skip").hidden = true;
@@ -135,6 +140,7 @@
       key = "";
       return;
     }
+    $("cap").textContent = "";
     const lv = levelAt(v.turn), p = pointsFor(now - v.startsAt, CARD_MAX[lv]);
     $("pts").textContent = p; $("pts").className = "pts" + (p <= CARD_MAX[lv] * 0.2 ? " low" : "");
     $("reveal").textContent = "";
@@ -151,7 +157,6 @@
   }
   let endDrawn = false;
   function paintEnd(v) {
-    clearInterval(poll); clearInterval(ticker);
     section("end");
     if (endDrawn) return; endDrawn = true;
     const total = v.results.reduce((s, r) => s + r.pts, 0), vs = v.mode === "vs";
@@ -206,7 +211,27 @@
       host.append(c); setTimeout(() => c.remove(), 4000);
     }
   }
-  document.querySelector(".again").addEventListener("click", () => store.del("jb-room"));
+  // a rematch puts the end screen back to its blank state
+  function resetEnd() {
+    endDrawn = false; key = "";
+    $("vs").className = "vs"; $("vs-verdict").textContent = "";
+    for (const i of [0, 1]) { $("vs-s" + i).className = "vs-side"; $("vs-sc" + i).textContent = "0"; $("vs-bar" + i).style.height = "0"; }
+    $("again-pop").hidden = true;
+  }
+  // Play again: same mode or the other one, same two players, new cards
+  $("again").addEventListener("click", () => {
+    const cur = view && view.mode === "vs" ? "vs" : "together", other = cur === "vs" ? "together" : "vs", nm = (m) => (m === "vs" ? "V.S." : "Together");
+    for (const [id, m, label] of [["a-same", cur, "Same mode"], ["a-other", other, "Other mode"]]) {
+      const b = $(id); b.dataset.mode = m; b.className = "opt " + (m === "vs" ? "versus" : "together"); b.firstChild.textContent = `${label} (${nm(m)})`;
+    }
+    $("again-pop").hidden = false;
+  });
+  $("again-pop").addEventListener("click", async (e) => {
+    if (e.target === e.currentTarget) { $("again-pop").hidden = true; return; }
+    const b = e.target.closest(".opt"); if (!b) return;
+    $("again-pop").hidden = true;
+    try { apply(await act("rematch", { mode: b.dataset.mode, ns: LV.map((l) => LEVELS[l].length) })); } catch (e2) { $("reveal").textContent = e2.message; }
+  });
 
   // ----- playing -----
   $("answer-form").addEventListener("submit", async (e) => {

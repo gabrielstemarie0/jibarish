@@ -7,14 +7,16 @@
 // Difficulty ramps up: cards 1-2 easy, 3-4 medium, 5-6 hard. Players alternate, so each one reads a card of every level.
 //                {action:"join",code,pid,name}
 //                {action:"start",code,pid,mode}     host only, needs 2 players. mode = "together" or "vs"
+//                {action:"rematch",code,pid,mode,ns} either player, once the game is done: new cards, same two players
 //                {action:"solve",code,pid,turn}     the guesser got it
 //                {action:"skip",code,pid,turn}      either player gives up on the card (0 points)
 import { isBadName, NAME_ERROR } from "../../namefilter.js";
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-const LEVELS = ["easy", "medium", "hard"], TURNS = 6, GAP = 3500, LIMIT = 100000, MAXES = [10, 30, 60], ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const LEVELS = ["easy", "medium", "hard"], TURNS = 6, GAP = 3500, START_GAP = 4000, LIMIT = 100000, MAXES = [10, 30, 60], ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const pidOk = (p) => typeof p === "string" && /^[0-9a-zA-Z-]{8,64}$/.test(p);
 const cleanName = (s) => String(s ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 16) || "Player";
 const codeOk = (c) => typeof c === "string" && /^[A-Z]{4}$/.test(c);
+const nsOk = (ns) => Array.isArray(ns) && ns.length === 3 && ns.every((n) => Number.isInteger(n) && n >= 2 && n <= 5000);
 const err = (error, status = 400) => ({ err: { error, status } });
 
 function advance(s, now, result) {
@@ -77,7 +79,7 @@ export async function onRequest({ request, env }) {
 
   if (b.action === "create") {
     const ns = b.ns;
-    if (!Array.isArray(ns) || ns.length !== 3 || !ns.every((n) => Number.isInteger(n) && n >= 2 && n <= 5000)) return json({ error: "bad word counts" }, 400);
+    if (!nsOk(ns)) return json({ error: "bad word counts" }, 400);
     await db.prepare("DELETE FROM rooms WHERE updated < ?").bind(Date.now() - 6 * 36e5).run();
     for (let i = 0; i < 8; i++) {
       const code = Array.from(crypto.getRandomValues(new Uint8Array(4)), (x) => ALPHA[x % ALPHA.length]).join("");
@@ -101,7 +103,13 @@ export async function onRequest({ request, env }) {
       case "start":
         if (me !== 0) return err("only the host can start", 403);
         if (s.players.length < 2) return err("waiting for a friend", 409);
-        if (s.status === "lobby") { s.status = "playing"; s.mode = b.mode === "vs" ? "vs" : "together"; s.turn = 0; s.startsAt = now + GAP; }
+        if (s.status === "lobby") { s.status = "playing"; s.mode = b.mode === "vs" ? "vs" : "together"; s.turn = 0; s.startsAt = now + START_GAP; }
+        return null;
+      case "rematch":
+        if (me < 0) return err("not in this room", 403);
+        if (s.status !== "done") return null;                 // the other player already started it
+        if (!nsOk(b.ns)) return err("bad word counts");
+        s.mode = b.mode === "vs" ? "vs" : "together"; s.cards = pickCards(b.ns); s.results = []; s.turn = 0; s.status = "playing"; s.startsAt = now + START_GAP;
         return null;
       case "solve": case "skip": {
         if (me < 0) return err("not in this room", 403);
