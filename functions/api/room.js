@@ -1,16 +1,17 @@
 // Jibarish multiplayer rooms. Needs the same D1 database bound as DB (schema: schema.sql, table "rooms").
 // Two players per room. Six turns, alternating: the clue-giver reads the gibberish out loud, the other player types the word.
-// Points are the same 100-minus-1-per-second as the daily game, measured on the server clock, and shared by both players.
+// Points are the same as the daily game (easy 10, medium 30, hard 60, falling evenly to 0 over 100 s), measured on the server clock.
+// Mode "together": both players share one team score. Mode "vs": the player who typed the word keeps the points.
 // GET  /api/room?code=ABCD&pid=...                  current room state (polled about once a second)
 // POST /api/room {action:"create",pid,name,ns}      ns = number of words in each level of data.js: [easy, medium, hard]
 // Difficulty ramps up: cards 1-2 easy, 3-4 medium, 5-6 hard. Players alternate, so each one reads a card of every level.
 //                {action:"join",code,pid,name}
-//                {action:"start",code,pid}          host only, needs 2 players
+//                {action:"start",code,pid,mode}     host only, needs 2 players. mode = "together" or "vs"
 //                {action:"solve",code,pid,turn}     the guesser got it
 //                {action:"skip",code,pid,turn}      either player gives up on the card (0 points)
 import { isBadName, NAME_ERROR } from "../../namefilter.js";
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-const LEVELS = ["easy", "medium", "hard"], TURNS = 6, GAP = 3500, LIMIT = 100000, ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const LEVELS = ["easy", "medium", "hard"], TURNS = 6, GAP = 3500, LIMIT = 100000, MAXES = [10, 30, 60], ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const pidOk = (p) => typeof p === "string" && /^[0-9a-zA-Z-]{8,64}$/.test(p);
 const cleanName = (s) => String(s ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 16) || "Player";
 const codeOk = (c) => typeof c === "string" && /^[A-Z]{4}$/.test(c);
@@ -25,7 +26,7 @@ function tick(s, now) { // a card nobody solved in two minutes counts as skipped
 }
 function view(s, pid, now) {
   const you = s.players.findIndex((p) => p.pid === pid);
-  const out = { code: s.code, status: s.status, now, you, players: s.players.map((p) => ({ name: isBadName(p.name) ? "Player" : p.name })), turns: TURNS, turn: s.turn, results: s.results };
+  const out = { code: s.code, status: s.status, mode: s.mode || "together", now, you, players: s.players.map((p) => ({ name: isBadName(p.name) ? "Player" : p.name })), turns: TURNS, turn: s.turn, results: s.results };
   if (s.status === "playing") {
     out.startsAt = s.startsAt; out.giver = s.turn % 2;
     if (you >= 0) out.card = s.cards[s.turn]; // trust-based: the guesser's browser checks the answer against data.js
@@ -100,7 +101,7 @@ export async function onRequest({ request, env }) {
       case "start":
         if (me !== 0) return err("only the host can start", 403);
         if (s.players.length < 2) return err("waiting for a friend", 409);
-        if (s.status === "lobby") { s.status = "playing"; s.turn = 0; s.startsAt = now + GAP; }
+        if (s.status === "lobby") { s.status = "playing"; s.mode = b.mode === "vs" ? "vs" : "together"; s.turn = 0; s.startsAt = now + GAP; }
         return null;
       case "solve": case "skip": {
         if (me < 0) return err("not in this room", 403);
@@ -108,7 +109,7 @@ export async function onRequest({ request, env }) {
         if (now < s.startsAt) return null;
         if (b.action === "solve" && me === s.turn % 2) return err("you can't answer your own card", 403);
         const ms = now - s.startsAt, solved = b.action === "solve";
-        advance(s, now, { card: s.cards[s.turn], pts: solved ? Math.max(0, 100 - Math.floor(ms / 1000)) : 0, ms, skipped: !solved });
+        advance(s, now, { card: s.cards[s.turn], pts: solved ? Math.max(0, MAXES[Math.floor(s.turn / 2)] - Math.floor((ms * MAXES[Math.floor(s.turn / 2)]) / 1e5)) : 0, ms, skipped: !solved });
         return null;
       }
       default: return err("unknown action");

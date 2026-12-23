@@ -1,6 +1,6 @@
 (() => {
   const $ = (id) => document.getElementById(id);
-  const ROUNDS = 3, MAX = 100;
+  const ROUNDS = 3, LIMIT = 100, TOTAL = 100; // a card runs out after LIMIT seconds; the three cards add up to TOTAL points
   const store = {
     get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
@@ -24,15 +24,15 @@
     });
   }
 
-  // ----- scoring: 100 points per card, minus 1 for every full second spent -----
-  const pointsFor = (ms) => Math.max(0, MAX - Math.floor(ms / 1000));
+  // ----- scoring: easy 10, medium 30, hard 60 (pointsFor and CARD_MAX are in data.js) -----
+  const maxOf = (i) => CARD_MAX[cards[i].level];
   const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
   const isRight = (card, guess) => { const g = norm(guess); return g !== "" && card.accept.some((a) => norm(a) === g); };
 
   const today = dayKey();
   const cards = pickCards(today);
   let state = store.get("jb-state");
-  if (!state || state.day !== today) state = { day: today, rounds: [], startedAt: null };
+  if (!state || state.day !== today || state.v !== 2) state = { v: 2, day: today, rounds: [], startedAt: null }; // v2 = the 100-point scale
   const save = () => store.set("jb-state", state);
   let pid = store.get("jb-pid");
   if (!pid) { pid = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now().toString(16); store.set("jb-pid", pid); }
@@ -50,9 +50,9 @@
   function show(view) { for (const id of ["start", "play-view", "end"]) $(id).hidden = id !== view; }
   function tick() {
     if (busy || state.startedAt == null) return;
-    const ms = Date.now() - state.startedAt, p = pointsFor(ms);
+    const i = state.rounds.length, ms = Date.now() - state.startedAt, p = pointsFor(ms, maxOf(i));
     $("pts").textContent = p;
-    $("pts").classList.toggle("low", p <= 20);
+    $("pts").classList.toggle("low", p <= maxOf(i) * 0.2);
     if (p <= 0) finishCard(true, true); // out of time: counts as a skip, then on to the next card (or the end screen)
   }
   function showCard() {
@@ -77,8 +77,8 @@
     if (busy || state.startedAt == null) return;
     busy = true;
     clearInterval(timer);
-    const card = cards[state.rounds.length], ms = timedOut ? MAX * 1000 : Date.now() - state.startedAt;
-    const pts = skipped ? 0 : pointsFor(ms);
+    const card = cards[state.rounds.length], ms = timedOut ? LIMIT * 1000 : Date.now() - state.startedAt;
+    const pts = skipped ? 0 : pointsFor(ms, maxOf(state.rounds.length));
     state.rounds.push({ pts, ms, skipped });
     state.startedAt = null; save();
     $("answer").disabled = true; $("skip").disabled = true;
@@ -104,9 +104,9 @@
   // ----- results -----
   const total = () => state.rounds.reduce((s, r) => s + r.pts, 0);
   function shareText() {
-    const line = state.rounds.map((r) => (r.skipped ? "⬛" : r.pts >= 80 ? "🟩" : r.pts >= 50 ? "🟨" : "🟧") + " " + r.pts).join("  ");
+    const line = state.rounds.map((r, i) => (r.skipped ? "⬛" : r.pts >= 0.8 * maxOf(i) ? "🟩" : r.pts >= 0.5 * maxOf(i) ? "🟨" : "🟧") + " " + r.pts).join("  ");
     const pct = result && result.me ? ` · beat ${result.me.beaten}%` : "";
-    return `Jibarish ${today}\n${total()}/${ROUNDS * MAX}${pct}\n${line}\n${location.origin}${location.pathname}`;
+    return `Jibarish ${today}\n${total()}/${TOTAL}${pct}\n${line}\n${location.origin}${location.pathname}`;
   }
   function showEnd() {
     clearInterval(timer);
@@ -126,7 +126,7 @@
   }
 
   // ----- your runs: every finished daily in this browser, ranked best to worst -----
-  const getRuns = () => (store.get("jb-runs") || []).filter((x) => x && typeof x.day === "string" && Number.isInteger(x.pts));
+  const getRuns = () => (store.get("jb-runs") || []).filter((x) => x && typeof x.day === "string" && Number.isInteger(x.pts) && x.pts <= 100);
   function recordRun() {
     const runs = getRuns();
     if (!runs.some((x) => x.day === state.day)) { runs.push({ day: state.day, pts: total() }); store.set("jb-runs", runs.slice(-365)); }
@@ -155,7 +155,7 @@
   }
 
   // ----- where you placed: score distribution of everyone who played today -----
-  const BUCKETS = 12;
+  const BUCKETS = 10; // same as the server
   function curvePath(pts) { // smooth curve through the bar tops
     let d = `M${pts[0][0]} ${pts[0][1]}`;
     for (let i = 0; i < pts.length - 1; i++) {
@@ -185,7 +185,7 @@
     } };
   }
   function showStanding(animate) {
-    const me = result.me, chart = buildChart($("chart"), result.hist, me.pts, result.max || 300);
+    const me = result.me, chart = buildChart($("chart"), result.hist, me.pts, result.max || 100);
     $("standing").hidden = false;
     if (!animate || reduced) { chart.setX(chart.target, me.beaten); $("pct").textContent = me.beaten; return; }
     $("pct").textContent = "0"; chart.setX(chart.L, 0);

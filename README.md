@@ -1,21 +1,21 @@
 # Jibarish
 
-"Incohearent"-style word game: words spelled the way they sound ("Eye Scream" = ice cream). Each card starts at 100 points and loses 1 point per second.
+"Incohearent"-style word game: words spelled the way they sound ("Eye Scream" = ice cream). Easy cards are worth 10 points, medium 30 and hard 60, and a card loses points evenly over 100 seconds.
 
 Static site (plain HTML/CSS/JS, no build step) plus Cloudflare Pages Functions. Look: neo-brutalist (yellow, thick black outlines, hard shadows, Space Grotesk), all in `styles.css`.
 
 | Page | What it is |
 | --- | --- |
 | `/` | Menu |
-| `/daily/` | 3 cards a day, same for everyone (picked by UTC date), score out of 300, your percentile and a run history |
-| `/room/` | Two players. Make a room, share the 4-letter code or invite link. 6 cards, alternating: one reads the gibberish out loud, the other types the word. Team score out of 600 |
+| `/daily/` | 3 cards a day, same for everyone (picked by UTC date), score out of 100, your percentile and a run history |
+| `/room/` | Two players. Make a room, share the 4-letter code or invite link. 6 cards, alternating: one reads the gibberish out loud, the other types the word. When the host presses Start they pick **Play together** (one team score out of 200) or **V.S.** (each player scores for the words they type, out of 100, with a build-up ending that shows the winner) |
 
 ## Difficulty
 Every game ramps up, with no level to pick.
 - **Daily:** 3 cards: easy, then medium, then hard.
 - **With a friend:** 6 cards: 1-2 easy, 3-4 medium, 5-6 hard. Players alternate, so each one reads a card of every level.
 
-Points are the same on every card (100, minus 1 per second).
+Points per card: easy 10, medium 30, hard 60 (`CARD_MAX` in `data.js`), falling evenly to 0 over 100 seconds. The daily server checks each card against this.
 
 - **Easy:** syllable by syllable ("Hell Ick Op Ter" = helicopter)
 - **Medium:** wrong breaks. The word breaks fall in the wrong places, like "Eye Scream" ("Wok Am Ohl Ee" = guacamole). Say it fast and the word comes back.
