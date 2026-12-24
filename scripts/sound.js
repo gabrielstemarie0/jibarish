@@ -28,9 +28,42 @@ function leaks(answer, gib) {
 }
 // same consonants, ignoring order: 0 = identical bag of sounds (a pure shuffle of the answer), 1 = nothing in common
 function bagDiff(answer, gib) {
-  const count = (k) => [...k].reduce((m, c) => ((m[c] = (m[c] || 0) + 1), m), {}), A = count(skeleton(answer)), B = count(skeleton(gib));
+  // the gibberish is measured chunk by chunk, so the result never depends on the printed order (letters meeting across a chunk edge can't merge)
+  const count = (k) => [...k].reduce((m, c) => ((m[c] = (m[c] || 0) + 1), m), {}), A = count(skeleton(answer)), B = count(gib.trim().split(/\s+/).map(skeleton).join(""));
   let diff = 0, total = 0;
   for (const c of new Set([...Object.keys(A), ...Object.keys(B)])) { diff += Math.abs((A[c] || 0) - (B[c] || 0)); total += (A[c] || 0) + (B[c] || 0); }
   return total ? diff / total : 0;
 }
-module.exports = { skeleton, spokenDiff, bagDiff, leaks, lev };
+// Which chunk is which part of the answer? Try every ordering of the chunks and keep the ones whose sounds line up best with the answer
+// (consonants first, then letters, with a little slack because vowel-only chunks like "Uh" or "Ee" can sit almost anywhere).
+// forbiddenPairs returns the set of "i>j" strings: chunk j can follow chunk i directly in the answer, so printing them side by side in that order is too easy.
+function forbiddenPairs(answer, chunks) {
+  // vowel-only chunks ("Uh", "Ee") carry no consonant sound and can sit anywhere, so only the chunks with consonants are put in order
+  const A = skeleton(answer), L = clean(answer), perms = [], perm = [], idx = chunks.map((_, i) => i).filter((i) => skeleton(chunks[i]) !== ""), k = idx.length, used = new Array(chunks.length).fill(false);
+  let minSkel = Infinity;
+  (function rec() {
+    if (perm.length === k) {
+      const txt = perm.map((i) => chunks[i]).join(""), sk = lev(skeleton(txt), A);
+      if (sk > minSkel) return;
+      if (sk < minSkel) { minSkel = sk; perms.length = 0; }
+      perms.push({ p: perm.slice(), letters: lev(clean(txt), L) });
+      return;
+    }
+    for (const i of idx) if (!used[i]) { used[i] = true; perm.push(i); rec(); perm.pop(); used[i] = false; }
+  })();
+  const minLetters = Math.min(...perms.map((x) => x.letters)), out = new Set();
+  for (const { p, letters } of perms) if (letters <= minLetters + 1) for (let i = 0; i < k - 1; i++) out.add(p[i] + ">" + p[i + 1]);
+  return out;
+}
+// two chunks that are in the answer right after one another (ignoring vowel-only chunks between them) AND printed in that order, with only vowel-only chunks
+// (or nothing) between them: "Plane Bury Ee" for cran-ber-ry
+function successions(answer, gib) {
+  const chunks = gib.trim().split(/\s+/), bad = forbiddenPairs(answer, chunks), out = [], has = chunks.map((c) => skeleton(c) !== "");
+  for (let i = 0; i < chunks.length; i++) {
+    if (!has[i]) continue;
+    let j = i + 1; while (j < chunks.length && !has[j]) j++;
+    if (j < chunks.length && bad.has(i + ">" + j)) out.push(chunks.slice(i, j + 1).join(" "));
+  }
+  return out;
+}
+module.exports = { skeleton, spokenDiff, bagDiff, leaks, lev, forbiddenPairs, successions };
