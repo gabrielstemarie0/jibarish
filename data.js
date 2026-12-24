@@ -412,7 +412,7 @@ const LEVELS = {
     ["paris", "Bear Rees"],
     ["london", "Lump Done"],
     ["istanbul", "Iz Tamm Buhl"],
-    ["athens", "Ass Thanks"],
+    ["athens", "Add Thens"],
     ["peanut", "Pee Nupp"],
     ["amsterdam", "Am Sir Tam"],
     ["brazil", "Pro Sill"],
