@@ -41,7 +41,7 @@ function longestCommon(a, b) { // longest shared run of letters
 }
 
 // Medium thresholds (tune here, applies to every medium word).
-const { spokenDiff, bagDiff, leaks, successions } = require("./sound.js");
+const { spokenDiff, bagDiff, leaks, successions, addedSounds } = require("./sound.js");
 const SOUND = {
   easyMax: 0.5,     // easy: read aloud it stays close to the word
   mediumMin: 0.2,   // medium: at least this share of the consonant sounds differ from the answer when read aloud...
@@ -79,6 +79,7 @@ for (const [level, list] of Object.entries(LEVELS)) {
       }
       if (gib.trim().split(/\s+/).length < MEDIUM.minChunks) fail("needs at least 2 chunks");
       const sd = Math.max(...ans.map((x, i) => spokenDiff(answer.split("|")[i], gib)));
+      const ad = addedSounds(answer.split("|")[0], gib); if (ad.extra > 1 || ad.longer > 0) fail(`adds made-up sounds (${ad.extra} sounds the word doesn't have, ${ad.longer > 0 ? ad.longer + " more than the word" : "not longer"}): swap at most ONE sound, never pad the word out`);
       if (sd < SOUND.mediumMin) fail(`reads out loud almost exactly like the answer (sound difference ${sd.toFixed(2)}, needs ${SOUND.mediumMin}+). Change the consonants, not only the breaks`);
       else if (sd > SOUND.mediumMax) fail(`too far from the answer's sounds (${sd.toFixed(2)}, max ${SOUND.mediumMax})`);
     }

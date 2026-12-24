@@ -34,6 +34,13 @@ function bagDiff(answer, gib) {
   for (const c of new Set([...Object.keys(A), ...Object.keys(B)])) { diff += Math.abs((A[c] || 0) - (B[c] || 0)); total += (A[c] || 0) + (B[c] || 0); }
   return total ? diff / total : 0;
 }
+// "Made-up" sounds: consonant sounds printed on the card that the answer does not have, and how many consonant sounds the card has over the answer.
+// A decodable medium card swaps at most one sound and never pads the word out ("Ass Thanks" for athens adds a k and an s: unguessable).
+function addedSounds(answer, gib) {
+  const count = (k) => [...k].reduce((m, c) => ((m[c] = (m[c] || 0) + 1), m), {}), A = count(skeleton(answer)), chunks = gib.trim().split(/\s+/).map(skeleton), B = count(chunks.join(""));
+  let extra = 0; for (const c in B) extra += Math.max(0, B[c] - (A[c] || 0));
+  return { extra, longer: chunks.join("").length - skeleton(answer).length };
+}
 // Which chunk is which part of the answer? Try every ordering of the chunks and keep the ones whose sounds line up best with the answer
 // (consonants first, then letters, with a little slack because vowel-only chunks like "Uh" or "Ee" can sit almost anywhere).
 // forbiddenPairs returns the set of "i>j" strings: chunk j can follow chunk i directly in the answer, so printing them side by side in that order is too easy.
@@ -66,4 +73,4 @@ function successions(answer, gib) {
   }
   return out;
 }
-module.exports = { skeleton, spokenDiff, bagDiff, leaks, lev, forbiddenPairs, successions };
+module.exports = { skeleton, spokenDiff, bagDiff, leaks, lev, forbiddenPairs, successions, addedSounds };
