@@ -156,13 +156,32 @@
     clearInterval(poll); clearInterval(ticker); store.del("jb-room"); history.replaceState(null, "", location.pathname);
     view = null; code = null; section("entry"); entryErr(msg);
   }
+
+  // ----- "While you wait": true/false trivia in the lobby; it closes on its own when the game starts -----
+  const TRIVIA = [["An octopus has three hearts.", 1], ["Lightning never strikes the same place twice.", 0], ["Honey never really goes bad.", 1], ["Bananas grow on trees.", 0], ["The Great Wall of China is visible from the Moon with the naked eye.", 0], ["A day on Venus is longer than a year on Venus.", 1], ["Goldfish only have a three-second memory.", 0], ["Sharks are older than trees.", 1], ["Humans use only 10% of their brains.", 0], ["A group of crows is called a murder.", 1], ["The Sahara is the largest desert on Earth.", 0], ["Mount Everest is the tallest mountain measured from sea level.", 1], ["Bats are blind.", 0], ["Wombat poop is cube-shaped.", 1], ["The tongue has separate zones for each taste.", 0], ["Venus is the hottest planet in our solar system.", 1], ["Dogs sweat mainly through their tongues.", 0], ["Sound travels faster in water than in air.", 1], ["A tomato is botanically a fruit.", 1], ["Napoleon was unusually short for his time.", 0], ["There are more stars in the universe than grains of sand on Earth, by most estimates.", 1], ["Cows have four stomachs.", 0], ["Peanuts are actually legumes, not nuts.", 1], ["The Eiffel Tower grows taller in summer heat.", 1], ["Spiders are insects.", 0], ["Hot water can freeze faster than cold water under some conditions.", 1], ["Toilet paper was invented in the 20th century.", 0], ["A shrimp's heart is in its head.", 1], ["Australia is wider than the Moon.", 1], ["Sloths can hold their breath longer than dolphins.", 1], ["Fortune cookies were invented in China.", 0], ["Penguins live at the North Pole.", 0], ["An adult human has more bones than a newborn baby.", 0], ["Cleopatra lived closer in time to the Moon landing than to the building of the Great Pyramid.", 1], ["Chameleons change color mainly to blend in.", 0], ["Rabbits can vomit.", 0], ["Jupiter is the largest planet in our solar system.", 1],  ["The heart is on the left side in all humans.", 0], ["Butterflies taste with their feet.", 1]];
+  let triQ = [], triDone = false;
+  const triShow = () => {
+    if (!triQ.length) triQ = TRIVIA.map((_, i) => i).sort(() => Math.random() - 0.5);
+    const t = TRIVIA[triQ.pop()]; triDone = false; $("tr-q").textContent = t[0]; $("tr-q").dataset.a = t[1];
+    $("tr-res").textContent = ""; $("tr-next").hidden = true; for (const b of ["tr-t", "tr-f"]) $(b).disabled = false;
+  };
+  const triAnswer = (yes) => {
+    if (triDone) return; triDone = true;
+    $("tr-res").textContent = (yes === ($("tr-q").dataset.a === "1")) ? "Right!" : "Nope, it's " + ($("tr-q").dataset.a === "1" ? "true." : "false.");
+    $("tr-t").disabled = $("tr-f").disabled = true; $("tr-next").hidden = false;
+  };
+  $("wait-btn").addEventListener("click", () => { triShow(); $("trivia").hidden = false; });
+  $("tr-x").addEventListener("click", () => { $("trivia").hidden = true; });
+  $("tr-t").addEventListener("click", () => triAnswer(true));
+  $("tr-f").addEventListener("click", () => triAnswer(false));
+  $("tr-next").addEventListener("click", triShow);
   function apply(v) {
     if (v.status === "ended") { store.del("jb-room"); location.href = "../"; return; }   // the host ended the game: everyone goes home
     if (v.you < 0) { leave("You're not in that room."); return; }
     offset = v.now - Date.now();
     const before = view ? view.results.length : v.results.length;
     if (view && view.status === "done" && v.status === "playing") resetEnd(); // a rematch started
-    if (v.status !== "lobby") building = false;
+    if (v.status !== "lobby") { building = false; $("trivia").hidden = true; }
     view = v;
     if (v.results.length > before && !v.results[v.results.length - 1].skipped) {   // the screen flashes green when a card is solved
       document.body.classList.add("win"); setTimeout(() => document.body.classList.remove("win"), 900);
