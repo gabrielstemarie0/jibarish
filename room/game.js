@@ -242,6 +242,7 @@
     $("cap").innerHTML = '<span class="pbars" aria-hidden="true"><i></i><i></i></span>';
     $("cap").append(v.ending ? "The host is deciding whether to end the game…" : "Paused by the host");
   }
+  let hintedTurn = -1;
   function paintGame(v) {
     section("game");
     const n = v.players.length, me = v.you, giving = v.giver === me, typing = v.typist === me;
@@ -284,6 +285,11 @@
       $("gib").textContent = "🎧"; $("answer-form").hidden = false;
       if (key !== v.turn + "-on") { const inp = $("answer"); inp.value = ""; inp.disabled = false; inp.focus(); }
       $("answer").disabled = !!v.paused;
+      if (hard && p <= HINT_AT && p > 0 && hintedTurn !== v.turn) {   // last 15 s of a hard card: the first half of the answer appears in the bar
+        hintedTurn = v.turn; const inp = $("answer"), h = hintOf(wordOf(v.card, v.turn, n).answer);
+        if (!norm(inp.value).startsWith(norm(h))) inp.value = h;
+        if (!v.paused) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+      }
     } else {                                                  // someone else's card: listen in
       $("role").textContent = `${giver} is reading to ${typist}. Hang tight!`; if (v.paused) pausedCap(v); else $("cap").textContent = waitText(v);
       $("gib").textContent = "👂"; $("answer-form").hidden = true;

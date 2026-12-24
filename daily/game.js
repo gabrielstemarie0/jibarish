@@ -57,7 +57,7 @@
     if (!res.ok) { let m = "api " + res.status; try { m = (await res.json()).error || m; } catch {} throw new Error(m); }
     return res.json();
   }
-  let timer = null, busy = false, counting = false;
+  let timer = null, busy = false, counting = false, hinted = false;
 
   // ----- playing -----
   function show(view) { for (const id of ["start", "ready", "play-view", "end"]) $(id).hidden = id !== view; }
@@ -66,6 +66,11 @@
     const i = state.rounds.length, ms = Date.now() - state.startedAt, p = pointsFor(ms, maxOf(i));
     $("pts").textContent = p;
     $("pts").classList.toggle("low", p <= maxOf(i) * 0.2);
+    if (!hinted && cards[i].level === "hard" && p <= HINT_AT && p > 0) {   // last 15 s of a hard card: the first half of the answer appears in the bar
+      hinted = true; const inp = $("answer"), h = hintOf(cards[i].answer);
+      if (!norm(inp.value).startsWith(norm(h))) inp.value = h;
+      inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
+    }
     if (p <= 0) finishCard(true, true); // out of time: scores 0, then on to the next card (or the end screen)
   }
   function showCard() {
@@ -76,6 +81,7 @@
     $("tag").textContent = cards[i].level; $("tag").className = "tag " + cards[i].level;
     $("hint").textContent = cards[i].level === "hard" ? "Scrambled! The sounds are out of order, so unjumble them." : "";
     $("reveal").textContent = "";
+    hinted = false;
     const inp = $("answer"); inp.value = ""; inp.disabled = false; inp.classList.remove("wrong");
     show("play-view");
     tick(); clearInterval(timer); timer = setInterval(tick, 200);

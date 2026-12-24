@@ -671,6 +671,13 @@ const LEVELS = {
     ["cherry cheesecake", "Share Ee Cake Cheese"],
   ],
 };
+// Hard cards: with 15 seconds left the answer bar fills in the first half of the answer's letters (rounded down: "rainbow" -> "rai"). Spaces and punctuation come along for free.
+const HINT_AT = 15;
+function hintOf(answer) {
+  const total = answer.replace(/[^a-z0-9]/gi, "").length, keep = Math.floor(total / 2); let seen = 0, out = "";
+  for (const ch of answer) { if (/[a-z0-9]/i.test(ch)) { if (seen === keep) break; seen++; } out += ch; }
+  return out.trim();
+}
 const LEVEL_INFO = {
   easy: "Syllable by syllable",
   medium: "Wrong breaks",
