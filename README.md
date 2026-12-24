@@ -18,8 +18,8 @@ Every game ramps up, with no level to pick.
 Points per card: easy 10, medium 30, hard 60 (`CARD_MAX` in `data.js`), losing 1 per second, so a card ends when its points hit 0. The daily server checks each card against this.
 
 - **Easy:** syllable by syllable ("Hell Ick Op Ter" = helicopter). Read aloud it is almost the word.
-- **Medium:** wrong breaks and wrong sounds. Read aloud it must NOT be essentially the word: the consonants change too, with decoy words ("Quack Ah Mow Dee" = guacamole, "Mum Kooss" = mongoose). Moving a space ("Mong Goose") sounds identical, so it fails.
-- **Hard:** at least 4 chunks, jumbled into a different order for every word and respelled with off sounds, so no two chunks in a row already spell part of the answer ("Eat Bomb Rain Pig" = pomegranate).
+- **Medium:** wrong breaks and a sound or two off. Read aloud it must NOT be essentially the word, but it must still land close to it: 20-40% of the consonant sounds differ (one sound swapped or a decoy word, e.g. "Wok Am Ohl Ee" = guacamole). Moving a space ("Mong Goose") sounds identical, so it fails; changing so much that it sounds like a different phrase ("Gary Soothe" for carousel) fails too.
+- **Hard:** at least 4 chunks in a jumbled order for every word, each chunk still a recognisable piece of the word (at most a sound or two off, 20-35%), so the scrambling is what makes it hard. No two chunks in a row already spell part of the answer.
 
 How it is measured: `scripts/sound.js` keeps the consonant skeleton of a spelling (vowels, w, y, h dropped, ph=f, soft c=s, doubles collapsed). `spokenDiff` is the share of consonant sounds that differ in the printed order, `bagDiff` the share that differ ignoring order, `leaks` finds two or three chunks in a row that already spell the answer. The limits live at the top of `scripts/check-words.js` (`SOUND`).
 

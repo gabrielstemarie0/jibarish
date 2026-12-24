@@ -44,10 +44,11 @@ function longestCommon(a, b) { // longest shared run of letters
 const { spokenDiff, bagDiff, leaks } = require("./sound.js");
 const SOUND = {
   easyMax: 0.5,     // easy: read aloud it stays close to the word
-  mediumMin: 0.3,   // medium: at least this share of the consonant sounds differ from the answer when read aloud...
-  mediumMax: 0.85,  // ...but it is still the same word in disguise
+  mediumMin: 0.2,   // medium: at least this share of the consonant sounds differ from the answer when read aloud...
+  mediumMax: 0.4,   // ...but no more than this, or it stops sounding like the answer at all (a 4-sound word may change 1 sound, a 6-sound word 2)
   hardMinOrder: 0.5, // hard: in the order printed, at least this share of the sounds are out of place
-  hardMinBag: 0.25,  // hard: ...and even unscrambled it is respelled, not just the answer's own sounds
+  hardMinBag: 0.2,   // hard: ...and even unscrambled it is respelled, not just the answer's own sounds...
+  hardMaxBag: 0.35,  // ...but only lightly (a sound or two off): the scrambling is what makes it hard, not a different word
   hardMinChunks: 4,
 };
 const MEDIUM = {
@@ -90,6 +91,7 @@ for (const [level, list] of Object.entries(LEVELS)) {
       if (ch.length < SOUND.hardMinChunks) fail(`needs at least ${SOUND.hardMinChunks} chunks`);
       if (spokenDiff(a0, gib) < SOUND.hardMinOrder) fail(`chunks are still nearly in the right order (${spokenDiff(a0, gib).toFixed(2)}, needs ${SOUND.hardMinOrder}+)`);
       if (bagDiff(a0, gib) < SOUND.hardMinBag) fail(`only scrambled, not respelled (${bagDiff(a0, gib).toFixed(2)}, needs ${SOUND.hardMinBag}+)`);
+      else if (bagDiff(a0, gib) > SOUND.hardMaxBag) fail(`respelled too far from the answer's sounds (${bagDiff(a0, gib).toFixed(2)}, max ${SOUND.hardMaxBag})`);
       const lk = leaks(a0, gib); if (lk) fail(`"${lk}" in a row already spells out part of the answer`);
     }
   }
